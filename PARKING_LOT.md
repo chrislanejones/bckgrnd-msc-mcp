@@ -61,3 +61,11 @@ Adjacent problems and ideas found during other work. Not scheduled.
 - Export the eight stems as separate WAVs for editors.
 - Named mastering targets (`youtube`, `spotify`, `apple`).
 - Seamless loop export for streams and menus.
+
+## Found 12-01-2026 (Night 14B resync)
+
+- **The variation catalog is a static-build output in the app** (`public/library/variations`,
+  gitignored, written by `tools/export-variations.php`). A sync from a plain `pnpm run build`
+  drops it from `vendor/`. Generate it first, or have `sync-engine` refuse a bundle without it.
+- **No arrangement tool yet** (Night 15): `docs/Arrangement-Tools.md`. `describeArrangementEvent`,
+  `sceneChanges` and `ArrangementEditor` need adding to the app's shared runtime first.

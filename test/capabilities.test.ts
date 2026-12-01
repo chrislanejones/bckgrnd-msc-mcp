@@ -67,6 +67,7 @@ describe('bckgrnd_check_setup capabilities', () => {
     expect(setup.capabilities).toEqual({
       project_rendering: true, project_editing: false, beat_mapping: true, timeline_rendering: false,
       individual_stem_volume: false, scheduled_scene_launches: false, fill_style_rendering: false,
+      arrangement_rendering: false, arrangement_editing: false,
     });
     expect(text).toContain('Not supported yet: project_editing');
   });
@@ -81,6 +82,8 @@ describe('bckgrnd_check_setup capabilities', () => {
       beat_fill_styles: ['classic', 'simple', 'busy', 'syncopated'],
       tracks_with_beat_fill_styles: 20,
       performance_take_version: 2,
+      arrangement_version: 1,
+      arrangement_offline_render: true,
     });
     expect(setup.engine_features.parameters).toContain('fx.reverbMix');
   });
@@ -95,6 +98,7 @@ describe('capabilitiesOf', () => {
     const later = capabilitiesOf([
       tool('bckgrnd_render_project', 'stem_volumes', 'scene_launches', 'fill_style'),
       tool('bckgrnd_edit_project'), tool('bckgrnd_beat_map'), tool('bckgrnd_render_timeline'),
+      tool('bckgrnd_render_arrangement'), tool('bckgrnd_edit_arrangement'),
     ]);
     expect(Object.values(later).every((v) => v === true)).toBe(true);
   });

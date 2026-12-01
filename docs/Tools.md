@@ -171,13 +171,18 @@ without anyone editing a list.
 | `individual_stem_volume` | false | a `stem_volumes` argument |
 | `scheduled_scene_launches` | false | a `scene_launches` argument |
 | `fill_style_rendering` | false | a `fill_style` argument |
+| `arrangement_rendering` | false | `bckgrnd_render_arrangement` (proposed, Night 15) |
+| `arrangement_editing` | false | `bckgrnd_create_arrangement` or `bckgrnd_edit_arrangement` (proposed, Night 15) |
 
 `engine_features` lists what the engine and contracts contain: the 17 mix and
 effect `parameters`, the per-stem `stem_parameters` (volume, send, muted, solo),
 the four `scene_slots`, the nine `pattern_lanes`, the four `fill_styles`
 (classic, simple, busy, syncopated), the four one-beat `beat_fill_styles` and
-`performance_take_version`, the version of the app's standalone take file (2).
-A take is never part of a project, and no tool reads one yet. **Listed there does not mean a tool accepts
+`performance_take_version`, the version of the app's standalone take file (2),
+`arrangement_version`, the version of the app's working arrangement document (1),
+and `arrangement_offline_render`, whether the vendored engine can render one to a
+WAV (true from the Night 14 bundle). A take or an arrangement is never part of a
+project, and no tool reads either yet. **Listed there does not mean a tool accepts
 it.** Only `capabilities` and each tool's input schema say that. A failed bundle
 read leaves these fields out and fails the `capabilities` check with the reason.
 

@@ -34,6 +34,10 @@ const CAPABILITIES = {
   individual_stem_volume: (t: Tool[]) => hasArgument(t, ['stem_volumes', 'stem_volume']),
   scheduled_scene_launches: (t: Tool[]) => hasArgument(t, ['scene_launches', 'scene_schedule']),
   fill_style_rendering: (t: Tool[]) => hasArgument(t, ['fill_style', 'fill_styles']),
+  // Night 15 (proposed in the app's docs/NIGHT14_SPEC.md): off until those tools exist,
+  // even though the vendored engine and runtime can already render an arrangement.
+  arrangement_rendering: (t: Tool[]) => hasTool(t, 'bckgrnd_render_arrangement'),
+  arrangement_editing: (t: Tool[]) => hasTool(t, 'bckgrnd_create_arrangement') || hasTool(t, 'bckgrnd_edit_arrangement'),
 } as const;
 export type CapabilityName = keyof typeof CAPABILITIES;
 
@@ -94,6 +98,12 @@ export async function compatibility() {
   // A performance take is its own document, never part of a project; older bundles have no contract for it.
   const performance = new URL('contracts/performance.json', vendor);
   const performanceVersion = existsSync(performance) ? json<{ properties: { version: { const: number } } }>('contracts/performance.json').properties.version.const : null;
+  // A working arrangement is its own document too (app ADR-028); the engine plays and
+  // renders one (ADR-030, ADR-031). Older bundles have neither.
+  const arrangement = new URL('contracts/arrangement.json', vendor);
+  const arrangementVersion = existsSync(arrangement) ? json<{ properties: { version: { const: number } } }>('contracts/arrangement.json').properties.version.const : null;
+  const engineTypes = new URL('engine/bckgrnd_msc_engine.d.ts', vendor);
+  const offlineArrangements = existsSync(engineTypes) && /arrangement_end_offset\(\)/.test(readFileSync(engineTypes, 'utf8'));
 
   const tools = await advertisedTools();
   const capabilities = capabilitiesOf(tools);
@@ -124,6 +134,8 @@ export async function compatibility() {
       beat_fill_styles: [...beatFillStyles],
       tracks_with_beat_fill_styles: tracksWithBeatFillStyles,
       performance_take_version: performanceVersion,
+      arrangement_version: arrangementVersion,
+      arrangement_offline_render: offlineArrangements,
     },
   };
 }

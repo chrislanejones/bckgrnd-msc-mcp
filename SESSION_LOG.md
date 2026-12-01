@@ -44,3 +44,29 @@ PR #3 to `main`. Draft prerelease `v0.4.0-rc.2` (untagged).
 - Scope each predicate to its owning tool (parking lot).
 - Stem volume, transport, EQ, filter, echo and reverb: the contracts already list
   them under `engine_features`.
+
+# Night 14B: resync to the app's arrangement export (12-01-2026)
+
+Branch `night14/mcp-sync` from PR #5 (`be29a85`), synced from app `860011d`
+(`claude/cool-pascal-bl8imi`: PR #17 plus Night 14 arrangement export), build
+`95da481a`. Spec: the app's `docs/NIGHT14_SPEC.md`.
+
+## Work
+
+| Part | Change |
+|---|---|
+| Bundle | Engine (`arrangement_*`, `reset_noise`), shared runtime (arrangement compiler and renderer), `contracts/arrangement.json` new. Library, variations and the other contracts byte-identical |
+| Capabilities | `arrangement_rendering`, `arrangement_editing`: false until the Night 15 tools exist. `engine_features.arrangement_version` (1), `arrangement_offline_render` (true). Doctor output schema and description follow |
+| Tests | `capabilities.test.ts` updated; `arrangement-runtime.test.ts` (3): the vendored runtime renders an arrangement to the same bytes twice, exact length, refuses another track |
+| Docs | `docs/Arrangement-Tools.md` (Night 15 proposal), `docs/Tools.md` |
+
+## Gates
+
+| Gate | Result |
+|---|---|
+| sync-engine `--expect-commit 860011d` | pass (clean app build; the variation catalog generated as `build-static` does) |
+| typecheck, lint | pass |
+| vitest | **87/87** (84 + 3) |
+| verify-parity `--baseline .vendor-previous` | **48/48** byte-identical: app, MCP and the Night 11 bundle |
+| test:package | pass (ten tools, packed install) |
+| Listening, clients, publish, deploy | not done |
