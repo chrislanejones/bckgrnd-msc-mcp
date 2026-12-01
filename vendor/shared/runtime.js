@@ -478,6 +478,7 @@ function resolvedArrangement(source, patterns) {
   }
   return out;
 }
+var isFactoryRef = (p) => "factory" in p;
 var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var isNum = (v) => typeof v === "number" && Number.isFinite(v);
 var ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -613,6 +614,36 @@ function readLocks(raw) {
     if (unique.length) events[lane] = unique;
   }
   return { lanes, events };
+}
+var DRUM_FIELD = {
+  kick: "kick",
+  clap: "clap",
+  hat: "hat",
+  hatOpen: "hatOpen"
+};
+var factoryEventId = (lane, step) => `${laneSpec(lane).prefix}${step}`;
+function factoryPattern(track, lane) {
+  const spec = laneSpec(lane);
+  const events = [];
+  if (spec.kind === "drum") {
+    const field = DRUM_FIELD[lane];
+    track[field].forEach((v, step) => {
+      if (v > 0 && step < STEPS) events.push({ id: factoryEventId(lane, step), step, vel: v });
+    });
+  } else {
+    track[lane].forEach((e, step) => {
+      if (!e || step >= STEPS) return;
+      events.push({
+        id: factoryEventId(lane, step),
+        step,
+        notes: [...e.notes],
+        len: Math.min(e.len, STEPS - step),
+        vel: e.vel,
+        accent: Boolean(e.accent)
+      });
+    });
+  }
+  return { id: `factory-${lane}`, revision: 1, lane, length: STEPS, events };
 }
 var NOTE_WIDTH = 5 + MAX_NOTES;
 function compileLanes(lanes) {
@@ -1004,6 +1035,20 @@ function sceneVector(mix) {
   });
   return out;
 }
+function sceneValues(mix) {
+  const out = new Array(SCENE_VECTOR_LENGTH).fill(0);
+  STEMS.forEach((id, i) => {
+    const s = mix.stems[id];
+    out[4 * i] = s.volume;
+    out[4 * i + 1] = s.send;
+    out[4 * i + 2] = s.muted ? 1 : 0;
+    out[4 * i + 3] = s.solo ? 1 : 0;
+  });
+  SCENE_PARAMS.forEach((id, j) => {
+    out[STEMS.length * 4 + j] = mix.params[id];
+  });
+  return out;
+}
 
 // frontend/lib/project-renderer.ts
 var DEFAULT_RENDER = { startSeconds: 0, seconds: 30, fadeInSeconds: 0, fadeOutSeconds: 0.02, tailSeconds: 0, sampleRate: 48e3 };
@@ -1096,16 +1141,1280 @@ async function renderProject(EngineClass, snapshot, source, settings, signal, pr
     warnings: []
   };
 }
+
+// contracts/arrangement.json
+var arrangement_default = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  $id: "https://bckgrnd-msc/contracts/arrangement.json",
+  $comment: "A working arrangement, version 1 (docs/ARRANGEMENT.md). An editable document made from a performance take (or started empty), never the take itself and never part of a project. Positions are steps from the arrangement's start (bar 1 beat 1 is 0) and never wrap. Linked pairs are one event: a Fill into is a fill with `into`, a Rise + Fill is a rise with `withFill`, a Beat Repeat is one span. Written and read by frontend/lib/arrangement.ts; kept to the JSON Schema subset frontend/lib/take-schema.ts validates. `initial`, `stemSettings` and `fillLength` are copied from contracts/performance.json (tools/check-arrangement.mjs keeps them equal).",
+  title: "bckgrnd-msc arrangement",
+  type: "object",
+  required: ["format", "version", "track", "bpm", "stepsPerBar", "lengthBars", "source", "createdAt", "events"],
+  additionalProperties: false,
+  properties: {
+    format: { const: "bckgrnd-msc/arrangement" },
+    version: { const: 1 },
+    track: { type: "string" },
+    bpm: { type: "number", minimum: 40, maximum: 200 },
+    stepsPerBar: { const: 16 },
+    lengthBars: { type: "integer", minimum: 1, maximum: 1024, $comment: "The arrangement's length; every event and landing sits before lengthBars * 16." },
+    source: {
+      oneOf: [
+        { type: "null" },
+        { $ref: "#/$defs/source" }
+      ],
+      $comment: "The take it was made from, or null for one started empty."
+    },
+    initial: { $ref: "#/$defs/initial" },
+    createdAt: { type: "string", $comment: "ISO 8601 UTC. A label; never a position." },
+    events: {
+      type: "array",
+      maxItems: 1e4,
+      items: { $ref: "#/$defs/event" }
+    }
+  },
+  $defs: {
+    source: {
+      type: "object",
+      required: ["track", "recordedAt", "events"],
+      additionalProperties: false,
+      properties: {
+        track: { type: "string" },
+        recordedAt: { type: "string" },
+        events: { type: "integer", minimum: 0, $comment: "The take's event count." }
+      }
+    },
+    id: { type: "string", $comment: "Stable within the arrangement; unique." },
+    at: { type: "integer", minimum: 0, $comment: "Steps from the arrangement's start: bar 1 beat 1 is 0. Never wraps." },
+    slot: { enum: ["full", "sparse", "build", "drop"] },
+    event: {
+      oneOf: [
+        { $ref: "#/$defs/scene" },
+        { $ref: "#/$defs/fill" },
+        { $ref: "#/$defs/rise" },
+        { $ref: "#/$defs/repeat" }
+      ]
+    },
+    scene: {
+      $comment: "A scene change at `at` (any sixteenth).",
+      type: "object",
+      required: ["id", "kind", "at", "slot", "crash"],
+      additionalProperties: false,
+      properties: {
+        id: { $ref: "#/$defs/id" },
+        kind: { const: "scene" },
+        at: { $ref: "#/$defs/at" },
+        slot: { $ref: "#/$defs/slot" },
+        crash: { type: "boolean" }
+      }
+    },
+    fill: {
+      $comment: "A fill starting at `at`: a bar line for a bar fill, beat 4 (bar line + 12) for a beat fill.",
+      type: "object",
+      required: ["id", "kind", "at", "style", "length"],
+      additionalProperties: false,
+      properties: {
+        id: { $ref: "#/$defs/id" },
+        kind: { const: "fill" },
+        at: { $ref: "#/$defs/at" },
+        style: { type: ["string", "null"] },
+        length: { $ref: "#/$defs/fillLength" },
+        into: { $ref: "#/$defs/slot", $comment: "Fill into: the scene lands on the next bar line after the fill starts." },
+        crash: { type: "boolean", $comment: "The landing's crash accent; only with into." }
+      }
+    },
+    rise: {
+      $comment: "A Rise starting on a bar line and landing its scene at at + bars * 16.",
+      type: "object",
+      required: ["id", "kind", "at", "slot", "bars", "withFill", "crash"],
+      additionalProperties: false,
+      properties: {
+        id: { $ref: "#/$defs/id" },
+        kind: { const: "rise" },
+        at: { $ref: "#/$defs/at" },
+        slot: { $ref: "#/$defs/slot" },
+        bars: { enum: [2, 4, 8] },
+        withFill: { type: "boolean", $comment: "Its fill plays the Rise's last bar; part of the Rise, not a separate event." },
+        crash: { type: "boolean" }
+      }
+    },
+    repeat: {
+      $comment: "A Beat Repeat held from `at` (on its division's grid) for `length` steps.",
+      type: "object",
+      required: ["id", "kind", "at", "division", "length"],
+      additionalProperties: false,
+      properties: {
+        id: { $ref: "#/$defs/id" },
+        kind: { const: "repeat" },
+        at: { $ref: "#/$defs/at" },
+        division: { enum: [4, 8, 16] },
+        length: { type: "integer", minimum: 1, $comment: "Steps held." }
+      }
+    },
+    stemSettings: {
+      type: "object",
+      $comment: "Always written in full; a reader requires none and accepts stem parameters it does not know.",
+      properties: {
+        volume: { type: "number", minimum: 0, maximum: 1 },
+        send: { type: "number", minimum: 0, maximum: 1 },
+        muted: { type: "boolean" },
+        solo: { type: "boolean" }
+      }
+    },
+    initial: {
+      $comment: "What the performer started from when Record was pressed. Optional for a reader (a v2 take may lack it); a v2 writer always writes it. Never a project: nothing here is saved into one.",
+      type: "object",
+      required: ["track", "bpm", "swing", "scene", "mix", "fill", "repeatDivision", "loopBars"],
+      additionalProperties: false,
+      properties: {
+        track: { type: "string" },
+        bpm: { type: "number", minimum: 40, maximum: 200 },
+        swing: { type: "number", minimum: 0, maximum: 1 },
+        scene: {
+          type: "object",
+          required: ["slot", "modified"],
+          additionalProperties: false,
+          properties: {
+            slot: { enum: [null, "full", "sparse", "build", "drop"], $comment: "The active scene slot, or null when none is active." },
+            modified: { type: "boolean", $comment: "The mix had moved away from the active scene." }
+          }
+        },
+        mix: {
+          type: "object",
+          required: ["params", "stems"],
+          additionalProperties: false,
+          properties: {
+            params: {
+              $comment: "Every contracts/parameters.json parameter, by id. A toggle is 0 or 1. Always written in full; a reader requires none and accepts ids it does not know, so a take still opens after a parameter is added or removed (opening is view only).",
+              type: "object",
+              properties: {
+                "transport.bpm": { type: "number", minimum: 40, maximum: 200 },
+                "transport.swing": { type: "number", minimum: 0, maximum: 1 },
+                "master.level": { type: "number", minimum: 0, maximum: 1 },
+                "fx.low": { type: "number", minimum: 0, maximum: 1.4 },
+                "fx.mid": { type: "number", minimum: 0, maximum: 1.4 },
+                "fx.high": { type: "number", minimum: 0, maximum: 1.4 },
+                "fx.filter": { type: "number", minimum: 0, maximum: 1 },
+                "fx.stereo": { type: "number", minimum: 0, maximum: 1 },
+                "fx.filterQ": { type: "number", minimum: 0.5, maximum: 6 },
+                "fx.echoFeedback": { type: "number", minimum: 0, maximum: 0.9 },
+                "fx.echoReturn": { type: "number", minimum: 0, maximum: 1 },
+                "fx.reverbMix": { type: "number", minimum: 0, maximum: 0.5 },
+                "fx.reverbDecay": { type: "number", minimum: 0.2, maximum: 2.5 },
+                "fx.width": { type: "number", minimum: 0, maximum: 1.5 },
+                "fx.echoTime": { type: "number" },
+                "performance.loopBars": { type: "number" },
+                "performance.echoThrow": { enum: [0, 1] }
+              }
+            },
+            stems: {
+              $comment: "Every stem's contracts/parameters.json stem parameters. Always written in full; a reader requires none and accepts stems it does not know, so a take still opens after a stem is added or removed (opening is view only).",
+              type: "object",
+              properties: {
+                kick: { $ref: "#/$defs/stemSettings" },
+                clap: { $ref: "#/$defs/stemSettings" },
+                hats: { $ref: "#/$defs/stemSettings" },
+                bass: { $ref: "#/$defs/stemSettings" },
+                stab: { $ref: "#/$defs/stemSettings" },
+                lead: { $ref: "#/$defs/stemSettings" },
+                pad: { $ref: "#/$defs/stemSettings" },
+                arp: { $ref: "#/$defs/stemSettings" }
+              }
+            }
+          }
+        },
+        fill: {
+          type: "object",
+          required: ["style", "length"],
+          additionalProperties: false,
+          properties: {
+            style: { type: "string", $comment: "The Fill style menu's choice: a style, or random or rotate." },
+            length: { $ref: "#/$defs/fillLength", $comment: "What a press would play: the effective length." }
+          }
+        },
+        repeatDivision: { enum: [4, 8, 16] },
+        loopBars: { type: "integer", minimum: 0, $comment: "The loop in bars, 0 for none; the same as mix.params['performance.loopBars']." }
+      }
+    },
+    fillLength: { enum: ["bar", "beat"], $comment: "The effective length the fill played: the bar, or only its last beat." }
+  }
+};
+
+// frontend/lib/recording.ts
+var PERFORMANCE_FORMAT = "bckgrnd-msc/performance";
+var PERFORMANCE_VERSION = 2;
+var RESERVED_KINDS = ["filter", "echo", "gesture"];
+function parseTake(text) {
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    throw new Error("Not a performance take: not JSON.");
+  }
+  const d = doc;
+  if (!d || typeof d !== "object" || d.format !== PERFORMANCE_FORMAT) throw new Error("Not a performance take.");
+  if (typeof d.version !== "number" || !Number.isInteger(d.version)) throw new Error("This take has no version.");
+  if (d.version > PERFORMANCE_VERSION) throw new Error(`This take is version ${d.version}, newer than this app reads (${PERFORMANCE_VERSION}).`);
+  if (d.version < PERFORMANCE_VERSION) throw new Error(`This is a version ${d.version} take. This app opens version ${PERFORMANCE_VERSION} takes only: version ${d.version} has no onsets.`);
+  if (!Array.isArray(d.events)) throw new Error("This take has no events.");
+  const missing = d.events.findIndex((e) => typeof e?.onset !== "number");
+  if (missing >= 0) throw new Error(`Event ${missing + 1} has no onset, so it can't be placed. The take may be from an engine before Night 11.`);
+  return d;
+}
+var KNOWN_KINDS = ["scene", "fill", "rise", "fillInto", "repeat"];
+function openTakeText(text, validate2) {
+  let take;
+  try {
+    take = parseTake(text);
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+  for (const [i, raw] of take.events.entries()) {
+    const e = raw;
+    const n = i + 1;
+    if (!e || typeof e !== "object") return { ok: false, error: `Event ${n} is not an event.` };
+    if (typeof e.kind === "string" && RESERVED_KINDS.includes(e.kind)) {
+      return { ok: false, error: `Event ${n} is a ${e.kind} event, which this app does not record yet.` };
+    }
+    if (typeof e.kind !== "string" || !KNOWN_KINDS.includes(e.kind)) {
+      return { ok: false, error: `Event ${n} is of a kind this app does not know (${JSON.stringify(e.kind ?? null)}).` };
+    }
+  }
+  const errors = validate2(take);
+  if (errors.length > 0) {
+    const first = errors[0].replace(/^\$\.?/, "") || "the document";
+    return { ok: false, error: `This take doesn't match the take format (${first}${errors.length > 1 ? `, and ${errors.length - 1} more` : ""}).` };
+  }
+  return { ok: true, take };
+}
+
+// contracts/performance.json
+var performance_default = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  $id: "https://bckgrnd-msc/contracts/performance.json",
+  $comment: "A performance recording, version 2 (docs/PERFORMANCE_EVENTS.md). The state the performer started from (`initial`), then only the actions the engine applied, each at the engine step and onset it applied on. A standalone document: a take exports as its own file and is never part of a project, a snapshot or a project export. Written by frontend/lib/recording.ts. Kept to the JSON Schema subset frontend/lib/take-schema.ts validates (the app and the tools share it): type, const, enum, required, properties, additionalProperties, minimum, maximum, maxItems, items, oneOf, $ref.",
+  title: "bckgrnd-msc performance recording",
+  type: "object",
+  required: ["format", "version", "track", "bpm", "stepsPerBar", "recordedAt", "startedAtStep", "stoppedBy", "truncated", "events"],
+  additionalProperties: false,
+  properties: {
+    format: { const: "bckgrnd-msc/performance" },
+    version: {
+      const: 2,
+      $comment: "2: onsets, Beat Repeat, fill length, recordedAt. A v2 reader refuses version 1 (never exported, no onsets) and any newer version."
+    },
+    track: { type: "string", $comment: "The track id the take was recorded on. A track change ends the take." },
+    bpm: { type: "number", minimum: 1, $comment: "Tempo when Record was pressed. Positions are musical, so tempo changes do not move them." },
+    stepsPerBar: { const: 16 },
+    recordedAt: { type: "string", $comment: "When Record was pressed, ISO 8601 UTC. A label for the file, never a position." },
+    startedAtStep: {
+      type: "integer",
+      minimum: -1,
+      maximum: 255,
+      $comment: "The song step sounding when Record was pressed; -1 if no step had sounded yet (stopped, or before Play's first onset)."
+    },
+    stoppedBy: { enum: [null, "user", "stop", "panic", "track", "mix", "cap"] },
+    truncated: { type: "boolean", $comment: "True when the 10,000-event cap ended the take." },
+    initial: { $ref: "#/$defs/initial" },
+    events: {
+      type: "array",
+      maxItems: 1e4,
+      items: { $ref: "#/$defs/event" }
+    }
+  },
+  $defs: {
+    reservedKinds: {
+      $comment: "Kinds a later version may add (filter and echo holds, other gestures). A v2 reader refuses them; a v2 writer never writes them.",
+      enum: ["filter", "echo", "gesture"]
+    },
+    event: {
+      oneOf: [
+        { $ref: "#/$defs/scene" },
+        { $ref: "#/$defs/fill" },
+        { $ref: "#/$defs/rise" },
+        { $ref: "#/$defs/fillInto" },
+        { $ref: "#/$defs/repeat" }
+      ]
+    },
+    seq: { type: "integer", minimum: 1 },
+    requestId: { type: "integer", minimum: 1 },
+    step: { type: "integer", minimum: 0, maximum: 255 },
+    bar: { type: "integer", minimum: 1, maximum: 16 },
+    beat: { type: "integer", minimum: 1, maximum: 4 },
+    sixteenth: { type: "integer", minimum: 1, maximum: 4 },
+    offGrid: { const: true },
+    slot: { enum: ["full", "sparse", "build", "drop"] },
+    scene: {
+      type: "object",
+      required: ["seq", "kind", "requestId", "step", "bar", "beat", "sixteenth", "onset", "pass", "slot", "name", "timing", "crash"],
+      additionalProperties: false,
+      properties: {
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "scene" },
+        requestId: { $ref: "#/$defs/requestId" },
+        step: { $ref: "#/$defs/step" },
+        bar: { $ref: "#/$defs/bar" },
+        beat: { $ref: "#/$defs/beat" },
+        sixteenth: { $ref: "#/$defs/sixteenth" },
+        onset: { $ref: "#/$defs/onset" },
+        pass: { $ref: "#/$defs/pass" },
+        offGrid: { $ref: "#/$defs/offGrid" },
+        slot: { $ref: "#/$defs/slot" },
+        name: { type: "string" },
+        timing: { enum: ["now", "beat", "bar"] },
+        crash: { type: "boolean" }
+      }
+    },
+    fill: {
+      type: "object",
+      required: ["seq", "kind", "requestId", "step", "bar", "beat", "sixteenth", "onset", "pass", "style", "length", "phraseBars", "link", "outcome"],
+      additionalProperties: false,
+      properties: {
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "fill" },
+        requestId: { $ref: "#/$defs/requestId" },
+        step: { $ref: "#/$defs/step" },
+        bar: { $ref: "#/$defs/bar" },
+        beat: { $ref: "#/$defs/beat" },
+        sixteenth: { $ref: "#/$defs/sixteenth" },
+        onset: { $ref: "#/$defs/onset" },
+        pass: { $ref: "#/$defs/pass" },
+        offGrid: { $ref: "#/$defs/offGrid" },
+        style: { type: ["string", "null"] },
+        length: { $ref: "#/$defs/fillLength" },
+        phraseBars: { enum: [0, 2, 4, 8, 16] },
+        link: { enum: ["none", "fillInto", "rise"] },
+        partner: { $ref: "#/$defs/requestId" },
+        outcome: { enum: ["played", "cutShort", "open"] },
+        endStep: { $ref: "#/$defs/step" },
+        endOnset: { $ref: "#/$defs/onset" },
+        reason: { type: "integer", minimum: 1 }
+      }
+    },
+    rise: {
+      type: "object",
+      required: ["seq", "kind", "requestId", "step", "bar", "beat", "sixteenth", "onset", "pass", "slot", "name", "bars", "withFill", "outcome", "crash"],
+      additionalProperties: false,
+      properties: {
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "rise" },
+        requestId: { $ref: "#/$defs/requestId" },
+        step: { $ref: "#/$defs/step" },
+        bar: { $ref: "#/$defs/bar" },
+        beat: { $ref: "#/$defs/beat" },
+        sixteenth: { $ref: "#/$defs/sixteenth" },
+        onset: { $ref: "#/$defs/onset" },
+        pass: { $ref: "#/$defs/pass" },
+        offGrid: { $ref: "#/$defs/offGrid" },
+        slot: { $ref: "#/$defs/slot" },
+        name: { type: "string" },
+        bars: { enum: [2, 4, 8] },
+        withFill: { type: "boolean" },
+        fillRequestId: { $ref: "#/$defs/requestId" },
+        outcome: { enum: ["landed", "cancelled", "replaced", "open"] },
+        endStep: { $ref: "#/$defs/step" },
+        endOnset: { $ref: "#/$defs/onset" },
+        reason: { type: "integer", minimum: 1 },
+        crash: { type: "boolean" }
+      }
+    },
+    fillInto: {
+      type: "object",
+      required: ["seq", "kind", "requestId", "step", "bar", "beat", "sixteenth", "onset", "pass", "slot", "name", "fillRequestId", "length", "crash"],
+      additionalProperties: false,
+      properties: {
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "fillInto" },
+        requestId: { $ref: "#/$defs/requestId" },
+        step: { $ref: "#/$defs/step" },
+        bar: { $ref: "#/$defs/bar" },
+        beat: { $ref: "#/$defs/beat" },
+        sixteenth: { $ref: "#/$defs/sixteenth" },
+        onset: { $ref: "#/$defs/onset" },
+        pass: { $ref: "#/$defs/pass" },
+        offGrid: { $ref: "#/$defs/offGrid" },
+        slot: { $ref: "#/$defs/slot" },
+        name: { type: "string" },
+        fillRequestId: { $ref: "#/$defs/requestId" },
+        length: { $ref: "#/$defs/fillLength" },
+        crash: { type: "boolean" }
+      }
+    },
+    onset: {
+      type: "integer",
+      minimum: 0,
+      $comment: "Onsets since the take's first event (0): the engine's monotonic onset serial less the first event's. Never wraps or jumps."
+    },
+    pass: {
+      type: "integer",
+      minimum: 1,
+      $comment: "1-based run through the song, for people: +1 per wrap, at least +1 across a loop, cue or seek since the event before. A label; onset is the position."
+    },
+    fillLength: { enum: ["bar", "beat"], $comment: "The effective length the fill played: the bar, or only its last beat." },
+    repeat: {
+      $comment: "A Beat Repeat that engaged (event 61) and where it ended (event 62, a recapture, or the take's stop). A press released before its grid line never engaged and is not here.",
+      type: "object",
+      required: ["seq", "kind", "token", "step", "bar", "beat", "sixteenth", "onset", "pass", "division", "endedBy"],
+      additionalProperties: false,
+      properties: {
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "repeat" },
+        token: { type: "integer", minimum: 1, $comment: "The gesture token: session-local, one hold. Not a request id." },
+        step: { $ref: "#/$defs/step" },
+        bar: { $ref: "#/$defs/bar" },
+        beat: { $ref: "#/$defs/beat" },
+        sixteenth: { $ref: "#/$defs/sixteenth" },
+        onset: { $ref: "#/$defs/onset" },
+        pass: { $ref: "#/$defs/pass" },
+        offGrid: { $ref: "#/$defs/offGrid" },
+        division: { enum: [4, 8, 16] },
+        endedBy: {
+          enum: ["engine", "recapture", "take", "open"],
+          $comment: "engine: event 62; recapture: the same hold captured again, the next repeat with this token carries on; take: the take stopped while held, closed at the stop; open: still held, in a take still recording."
+        },
+        endStep: { $ref: "#/$defs/step" },
+        endOnset: { $ref: "#/$defs/onset" },
+        reason: { type: "integer", minimum: 0, $comment: "Event 62's reason code (engine only)." }
+      }
+    },
+    stemSettings: {
+      type: "object",
+      $comment: "Always written in full; a reader requires none and accepts stem parameters it does not know.",
+      properties: {
+        volume: { type: "number", minimum: 0, maximum: 1 },
+        send: { type: "number", minimum: 0, maximum: 1 },
+        muted: { type: "boolean" },
+        solo: { type: "boolean" }
+      }
+    },
+    initial: {
+      $comment: "What the performer started from when Record was pressed. Optional for a reader (a v2 take may lack it); a v2 writer always writes it. Never a project: nothing here is saved into one.",
+      type: "object",
+      required: ["track", "bpm", "swing", "scene", "mix", "fill", "repeatDivision", "loopBars"],
+      additionalProperties: false,
+      properties: {
+        track: { type: "string" },
+        bpm: { type: "number", minimum: 40, maximum: 200 },
+        swing: { type: "number", minimum: 0, maximum: 1 },
+        scene: {
+          type: "object",
+          required: ["slot", "modified"],
+          additionalProperties: false,
+          properties: {
+            slot: { enum: [null, "full", "sparse", "build", "drop"], $comment: "The active scene slot, or null when none is active." },
+            modified: { type: "boolean", $comment: "The mix had moved away from the active scene." }
+          }
+        },
+        mix: {
+          type: "object",
+          required: ["params", "stems"],
+          additionalProperties: false,
+          properties: {
+            params: {
+              $comment: "Every contracts/parameters.json parameter, by id. A toggle is 0 or 1. Always written in full; a reader requires none and accepts ids it does not know, so a take still opens after a parameter is added or removed (opening is view only).",
+              type: "object",
+              properties: {
+                "transport.bpm": { type: "number", minimum: 40, maximum: 200 },
+                "transport.swing": { type: "number", minimum: 0, maximum: 1 },
+                "master.level": { type: "number", minimum: 0, maximum: 1 },
+                "fx.low": { type: "number", minimum: 0, maximum: 1.4 },
+                "fx.mid": { type: "number", minimum: 0, maximum: 1.4 },
+                "fx.high": { type: "number", minimum: 0, maximum: 1.4 },
+                "fx.filter": { type: "number", minimum: 0, maximum: 1 },
+                "fx.stereo": { type: "number", minimum: 0, maximum: 1 },
+                "fx.filterQ": { type: "number", minimum: 0.5, maximum: 6 },
+                "fx.echoFeedback": { type: "number", minimum: 0, maximum: 0.9 },
+                "fx.echoReturn": { type: "number", minimum: 0, maximum: 1 },
+                "fx.reverbMix": { type: "number", minimum: 0, maximum: 0.5 },
+                "fx.reverbDecay": { type: "number", minimum: 0.2, maximum: 2.5 },
+                "fx.width": { type: "number", minimum: 0, maximum: 1.5 },
+                "fx.echoTime": { type: "number" },
+                "performance.loopBars": { type: "number" },
+                "performance.echoThrow": { enum: [0, 1] }
+              }
+            },
+            stems: {
+              $comment: "Every stem's contracts/parameters.json stem parameters. Always written in full; a reader requires none and accepts stems it does not know, so a take still opens after a stem is added or removed (opening is view only).",
+              type: "object",
+              properties: {
+                kick: { $ref: "#/$defs/stemSettings" },
+                clap: { $ref: "#/$defs/stemSettings" },
+                hats: { $ref: "#/$defs/stemSettings" },
+                bass: { $ref: "#/$defs/stemSettings" },
+                stab: { $ref: "#/$defs/stemSettings" },
+                lead: { $ref: "#/$defs/stemSettings" },
+                pad: { $ref: "#/$defs/stemSettings" },
+                arp: { $ref: "#/$defs/stemSettings" }
+              }
+            }
+          }
+        },
+        fill: {
+          type: "object",
+          required: ["style", "length"],
+          additionalProperties: false,
+          properties: {
+            style: { type: "string", $comment: "The Fill style menu's choice: a style, or random or rotate." },
+            length: { $ref: "#/$defs/fillLength", $comment: "What a press would play: the effective length." }
+          }
+        },
+        repeatDivision: { enum: [4, 8, 16] },
+        loopBars: { type: "integer", minimum: 0, $comment: "The loop in bars, 0 for none; the same as mix.params['performance.loopBars']." }
+      }
+    }
+  }
+};
+
+// frontend/lib/take-schema.ts
+function typeOk(t, v) {
+  if (t === "null") return v === null;
+  if (t === "integer") return Number.isInteger(v);
+  if (t === "number") return typeof v === "number" && Number.isFinite(v);
+  if (t === "array") return Array.isArray(v);
+  if (t === "object") return v !== null && typeof v === "object" && !Array.isArray(v);
+  return typeof v === t;
+}
+function schemaValidator(schema) {
+  const root = schema;
+  const resolveRef = (ref) => ref.replace(/^#\//, "").split("/").reduce((node, key) => node[key], root);
+  function validate2(node, v, path = "$") {
+    if (node.$ref) return validate2(resolveRef(node.$ref), v, path);
+    const errors = [];
+    if (node.oneOf) {
+      const passing = node.oneOf.filter((n) => validate2(n, v, path).length === 0).length;
+      if (passing !== 1) errors.push(`${path}: matches ${passing} of oneOf`);
+      return errors;
+    }
+    if ("const" in node && v !== node.const) errors.push(`${path}: not ${JSON.stringify(node.const)}`);
+    if (node.enum && !node.enum.includes(v)) errors.push(`${path}: ${JSON.stringify(v)} not in enum`);
+    if (node.type && ![].concat(node.type).some((t) => typeOk(t, v))) errors.push(`${path}: not ${String(node.type)}`);
+    if (typeof v === "number") {
+      if (node.minimum !== void 0 && v < node.minimum) errors.push(`${path}: below ${node.minimum}`);
+      if (node.maximum !== void 0 && v > node.maximum) errors.push(`${path}: above ${node.maximum}`);
+    }
+    if (Array.isArray(v)) {
+      if (node.maxItems !== void 0 && v.length > node.maxItems) errors.push(`${path}: over ${node.maxItems} items`);
+      if (node.items) v.forEach((x, i) => errors.push(...validate2(node.items, x, `${path}[${i}]`)));
+    }
+    if (typeOk("object", v)) {
+      const o = v;
+      for (const k of node.required ?? []) if (!(k in o)) errors.push(`${path}: missing ${k}`);
+      for (const [k, x] of Object.entries(o)) {
+        if (node.properties?.[k]) errors.push(...validate2(node.properties[k], x, `${path}.${k}`));
+        else if (node.additionalProperties === false) errors.push(`${path}: unexpected ${k}`);
+      }
+    }
+    return errors;
+  }
+  return (doc) => validate2(root, doc);
+}
+var validateTake = schemaValidator(performance_default);
+
+// frontend/lib/arrangement.ts
+var ARRANGEMENT_FORMAT = "bckgrnd-msc/arrangement";
+var ARRANGEMENT_VERSION = 1;
+var STEPS_PER_BAR2 = 16;
+var DEFAULT_BARS = 16;
+var MAX_BARS = 1024;
+var HEADROOM_BARS = 4;
+var SCENE_SLOTS2 = ["full", "sparse", "build", "drop"];
+var SNAP_STEPS = { bar: 16, beat: 4, sixteenth: 1 };
+var KIND_ORDER = { rise: 0, fill: 1, scene: 2, repeat: 3 };
+function kindGrid(e) {
+  switch (e.kind) {
+    case "scene":
+      return { step: 1, offset: 0 };
+    case "fill":
+      return { step: STEPS_PER_BAR2, offset: e.length === "beat" ? 12 : 0 };
+    case "rise":
+      return { step: STEPS_PER_BAR2, offset: 0 };
+    case "repeat":
+      return { step: STEPS_PER_BAR2 / e.division, offset: 0 };
+  }
+}
+function effectiveGrid(e, snap) {
+  const own = kindGrid(e);
+  return { step: Math.max(own.step, SNAP_STEPS[snap]), offset: own.offset };
+}
+function snapAt(e, at, snap) {
+  const g = effectiveGrid(e, snap);
+  return Math.max(g.offset, Math.round((at - g.offset) / g.step) * g.step + g.offset);
+}
+function onGrid(e) {
+  const g = kindGrid(e);
+  return Number.isInteger(e.at) && e.at >= g.offset && (e.at - g.offset) % g.step === 0;
+}
+var fillSteps = (length) => length === "beat" ? 4 : STEPS_PER_BAR2;
+function spanOf(e) {
+  switch (e.kind) {
+    case "scene":
+      return [e.at, e.at + 1];
+    case "fill":
+      return [e.at, e.at + fillSteps(e.length)];
+    case "rise":
+      return [e.at, e.at + e.bars * STEPS_PER_BAR2];
+    case "repeat":
+      return [e.at, e.at + e.length];
+  }
+}
+function landingOf(e) {
+  if (e.kind === "scene") return e.at;
+  if (e.kind === "fill") return e.into ? (Math.floor(e.at / STEPS_PER_BAR2) + 1) * STEPS_PER_BAR2 : null;
+  if (e.kind === "rise") return e.at + e.bars * STEPS_PER_BAR2;
+  return null;
+}
+function fillSpanOf(e) {
+  if (e.kind === "fill") return spanOf(e);
+  if (e.kind === "rise" && e.withFill) return [e.at + (e.bars - 1) * STEPS_PER_BAR2, e.at + e.bars * STEPS_PER_BAR2];
+  return null;
+}
+function needs(e) {
+  const landing = landingOf(e);
+  return Math.max(spanOf(e)[1], landing === null ? 0 : landing + 1);
+}
+function sceneChanges(a) {
+  const out = [];
+  for (const e of a.events) {
+    const at = landingOf(e);
+    if (at === null) continue;
+    const slot = e.kind === "fill" ? e.into : e.slot;
+    out.push({ at, id: e.id, slot, via: e.kind });
+  }
+  return out.sort((x, y) => x.at - y.at);
+}
+var cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+function placeLabel(at) {
+  const inBar = (at % STEPS_PER_BAR2 + STEPS_PER_BAR2) % STEPS_PER_BAR2;
+  const bar = Math.floor(at / STEPS_PER_BAR2) + 1;
+  const beat = Math.floor(inBar / 4) + 1;
+  const six = inBar % 4 + 1;
+  return `bar ${bar}.${beat}${six > 1 ? `.${six}` : ""}`;
+}
+function eventName(e) {
+  switch (e.kind) {
+    case "scene":
+      return `Scene ${cap(e.slot)}`;
+    case "fill": {
+      const what = `${e.style ? `${cap(e.style)} ` : ""}${e.length === "beat" ? "beat " : ""}fill`;
+      return e.into ? `${cap(what)} into ${cap(e.into)}` : cap(what);
+    }
+    case "rise":
+      return `Rise to ${cap(e.slot)}`;
+    case "repeat":
+      return `Repeat 1/${e.division}`;
+  }
+}
+var named = (e) => `${eventName(e)} at ${placeLabel(e.at)}`;
+var changeName = (a, c) => {
+  const e = a.events.find((x) => x.id === c.id);
+  return c.via === "scene" ? eventName(e) : c.via === "fill" ? `the ${eventName(e)} landing` : `the ${eventName(e)} landing`;
+};
+var overlaps = (x, y) => x[0] < y[1] && y[0] < x[1];
+function validate(a) {
+  const out = [];
+  const end = a.lengthBars * STEPS_PER_BAR2;
+  const bars = `${a.lengthBars} bar${a.lengthBars === 1 ? "" : "s"}`;
+  const seen = /* @__PURE__ */ new Map();
+  for (const e of a.events) seen.set(e.id, (seen.get(e.id) ?? 0) + 1);
+  for (const [id, n] of seen) if (n > 1) out.push({ ids: [id], message: `${n} events share the id ${id}.` });
+  for (const e of a.events) {
+    if (!onGrid(e)) {
+      const why = e.kind === "fill" ? e.length === "beat" ? "a beat fill starts on beat 4 of a bar" : "a bar fill starts on a bar line" : e.kind === "rise" ? "a Rise starts on a bar line" : e.kind === "repeat" ? `a 1/${e.division} repeat starts on a 1/${e.division} line` : "it must be on a sixteenth";
+      out.push({ ids: [e.id], message: `${named(e)} is off its grid: ${why}.` });
+    }
+    if (e.at >= end) out.push({ ids: [e.id], message: `${named(e)} is past the end (${bars}).` });
+    else if (e.kind !== "scene" && spanOf(e)[1] > end) out.push({ ids: [e.id], message: `${named(e)} runs past the end (${bars}).` });
+    const landing = e.kind === "scene" ? null : landingOf(e);
+    if (landing !== null && landing >= end && e.at < end) {
+      out.push({ ids: [e.id], message: `${named(e)} lands at ${placeLabel(landing)}, past the end (${bars}).` });
+    }
+  }
+  const changes = sceneChanges(a);
+  for (let i = 0; i < changes.length; i += 1) {
+    let j = i;
+    while (j + 1 < changes.length && changes[j + 1].at === changes[i].at) j += 1;
+    if (j > i) {
+      const group = changes.slice(i, j + 1);
+      out.push({ ids: group.map((c) => c.id), message: `Two scene changes at ${placeLabel(changes[i].at)}: ${group.map((c) => changeName(a, c)).join(" and ")}.` });
+    }
+    i = j;
+  }
+  const rises = a.events.filter((e) => e.kind === "rise");
+  for (const r of rises) {
+    const landing = landingOf(r);
+    for (const c of changes) {
+      if (c.id === r.id || c.at < r.at || c.at >= landing) continue;
+      out.push({ ids: [c.id, r.id], message: `${cap(changeName(a, c))} at ${placeLabel(c.at)} falls inside the ${named(r)}, which lands at ${placeLabel(landing)}.` });
+    }
+  }
+  for (let i = 0; i < rises.length; i += 1) {
+    for (let j = i + 1; j < rises.length; j += 1) {
+      if (overlaps(spanOf(rises[i]), spanOf(rises[j]))) {
+        out.push({ ids: [rises[i].id, rises[j].id], message: `The ${named(rises[i])} and the ${named(rises[j])} overlap.` });
+      }
+    }
+  }
+  const fills = a.events.flatMap((e) => {
+    const span = fillSpanOf(e);
+    return span ? [{ e, span }] : [];
+  });
+  for (let i = 0; i < fills.length; i += 1) {
+    for (let j = i + 1; j < fills.length; j += 1) {
+      if (!overlaps(fills[i].span, fills[j].span)) continue;
+      const word = (f) => f.e.kind === "rise" ? `the fill of the ${named(f.e)}` : `the ${named(f.e)}`;
+      out.push({ ids: [fills[i].e.id, fills[j].e.id], message: `${cap(word(fills[i]))} and ${word(fills[j])} overlap: one fill plays at a time.` });
+    }
+  }
+  const repeats = a.events.filter((e) => e.kind === "repeat");
+  for (let i = 0; i < repeats.length; i += 1) {
+    for (let j = i + 1; j < repeats.length; j += 1) {
+      if (overlaps(spanOf(repeats[i]), spanOf(repeats[j]))) {
+        out.push({ ids: [repeats[i].id, repeats[j].id], message: `The ${named(repeats[i])} and the ${named(repeats[j])} overlap.` });
+      }
+    }
+  }
+  return out;
+}
+var sortEvents = (events) => [...events].sort((x, y) => x.at - y.at || KIND_ORDER[x.kind] - KIND_ORDER[y.kind] || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+function emptyArrangement(track, bpm, opts = {}) {
+  return {
+    format: ARRANGEMENT_FORMAT,
+    version: ARRANGEMENT_VERSION,
+    track,
+    bpm,
+    stepsPerBar: STEPS_PER_BAR2,
+    lengthBars: opts.lengthBars ?? DEFAULT_BARS,
+    source: null,
+    ...opts.initial ? { initial: structuredClone(opts.initial) } : {},
+    createdAt: (opts.now ?? /* @__PURE__ */ new Date()).toISOString(),
+    events: []
+  };
+}
+var onsetOf = (e) => e.onset ?? 0;
+var isSlot = (s) => typeof s === "string" && SCENE_SLOTS2.includes(s);
+var asBars = (n) => n === 2 || n === 4 || n === 8 ? n : n < 3 ? 2 : n < 6 ? 4 : 8;
+var asDivision = (n) => n === 4 || n === 16 ? n : 8;
+function fromTake(take, opts = {}) {
+  const notes = [];
+  const events = [...take.events].sort((x2, y) => x2.seq - y.seq);
+  const base = emptyArrangement(take.track, take.initial?.bpm ?? take.bpm, { initial: take.initial, now: opts.now });
+  base.source = { track: take.track, recordedAt: take.recordedAt, events: take.events.length };
+  if (events.length === 0) {
+    notes.push("The take has no events: the arrangement starts empty.");
+    return { arrangement: base, notes };
+  }
+  const first = events.reduce((x2, y) => onsetOf(y) < onsetOf(x2) ? y : x2);
+  const lead = (first.step % STEPS_PER_BAR2 + STEPS_PER_BAR2) % STEPS_PER_BAR2 - onsetOf(first);
+  const x = (onset) => onset + lead;
+  let takeEnd = 0;
+  for (const e of events) {
+    const endOnset = e.endOnset;
+    takeEnd = Math.max(takeEnd, x(onsetOf(e)) + 1, endOnset !== void 0 ? x(endOnset) : 0);
+  }
+  const out = [];
+  const intoByFill = /* @__PURE__ */ new Map();
+  for (const e of events) if (e.kind === "fillInto") intoByFill.set(e.fillRequestId, e);
+  const fillIds = new Set(events.filter((e) => e.kind === "fill").map((e) => e.requestId));
+  const bar = (at) => placeLabel(at);
+  const chains = [];
+  const openChain = /* @__PURE__ */ new Map();
+  for (const e of events) {
+    if (e.kind !== "repeat") continue;
+    const chain = openChain.get(e.token);
+    if (chain) chain.push(e);
+    else chains.push([e]);
+    const current = chain ?? chains.at(-1);
+    if (e.endedBy === "recapture") openChain.set(e.token, current);
+    else openChain.delete(e.token);
+  }
+  for (const e of events) {
+    const at = x(onsetOf(e));
+    switch (e.kind) {
+      case "scene":
+        if (!isSlot(e.slot)) {
+          notes.push(`A scene at ${bar(at)} names an unknown slot (${e.slot}); left out.`);
+          break;
+        }
+        out.push({ kind: "scene", at, slot: e.slot, crash: e.crash });
+        break;
+      case "fill": {
+        if (e.link === "rise") break;
+        const into = intoByFill.get(e.requestId);
+        const length = e.length === "beat" ? "beat" : "bar";
+        if (e.outcome === "cutShort") notes.push(`The ${eventName({ id: "", kind: "fill", at, style: e.style, length })} at ${bar(at)} was cut short in the take; it is kept whole.`);
+        if (into && isSlot(into.slot)) {
+          out.push({ kind: "fill", at, style: e.style, length, into: into.slot, crash: into.crash });
+        } else {
+          out.push({ kind: "fill", at, style: e.style, length });
+        }
+        break;
+      }
+      case "fillInto":
+        if (!fillIds.has(e.fillRequestId) && isSlot(e.slot)) {
+          out.push({ kind: "scene", at, slot: e.slot, crash: e.crash });
+          notes.push(`The Fill into ${cap(e.slot)} at ${bar(at)} has no fill in the take; kept as a scene change.`);
+        }
+        break;
+      case "rise":
+        if (e.outcome === "cancelled" || e.outcome === "replaced") {
+          notes.push(`The Rise to ${cap(e.slot)} at ${bar(at)} was ${e.outcome === "cancelled" ? "canceled" : "replaced"} mid-rise; left out, because the take doesn't say where it stopped.`);
+          break;
+        }
+        if (!isSlot(e.slot)) break;
+        if (e.outcome === "open") notes.push(`The take stopped during the Rise to ${cap(e.slot)} at ${bar(at)}; kept as asked, landing after the take.`);
+        out.push({ kind: "rise", at, slot: e.slot, bars: asBars(e.bars), withFill: e.withFill, crash: e.crash });
+        break;
+      default:
+        break;
+    }
+  }
+  for (const chain of chains) {
+    const head = chain[0];
+    const tail = chain.at(-1);
+    const at = x(head.onset ?? 0);
+    const end = tail.endOnset !== void 0 ? x(tail.endOnset) : takeEnd;
+    const divisions = [...new Set(chain.map((r) => r.division))];
+    if (divisions.length > 1) notes.push(`The repeat at ${bar(at)} changed division while held (${divisions.map((d) => `1/${d}`).join(" then ")}); kept as one 1/${head.division} span.`);
+    else if (chain.length > 1) notes.push(`The repeat at ${bar(at)} was captured ${chain.length} times on one hold; kept as one span.`);
+    out.push({ kind: "repeat", at, division: asDivision(head.division), length: Math.max(1, end - at) });
+  }
+  const placed = sortEvents(out.map((e, i) => ({ ...e, id: `t${i}` }))).map((e, i) => ({ ...e, id: `e${i + 1}` }));
+  for (const e of placed) {
+    if (onGrid(e) && e.at >= 0) continue;
+    const to = snapAt(e, e.at, "sixteenth");
+    notes.push(`The ${eventName(e)} at ${bar(e.at)} was off its grid (the take crossed a cue, seek or loop); moved to ${bar(to)}.`);
+    e.at = to;
+  }
+  const last = Math.max(takeEnd, ...placed.map(needs));
+  const used = Math.ceil(last / STEPS_PER_BAR2);
+  const lengthBars = Math.min(MAX_BARS, Math.max(DEFAULT_BARS, Math.ceil((used + HEADROOM_BARS) / 4) * 4));
+  const arrangement = { ...base, lengthBars, events: sortEvents(placed) };
+  return { arrangement, notes };
+}
+var validateArrangementShape = schemaValidator(arrangement_default);
+function openArrangementText(text, opts = {}) {
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return { ok: false, reason: "Not an arrangement or a take: not JSON." };
+  }
+  const d = doc;
+  if (!d || typeof d !== "object" || Array.isArray(d)) return { ok: false, reason: "Not an arrangement or a take." };
+  if (d.format === "bckgrnd-msc/performance") {
+    const take = openTakeText(text, validateTake);
+    if (!take.ok) return { ok: false, reason: `This take can't be arranged: ${take.error}` };
+    const { arrangement: arrangement2, notes: notes2 } = fromTake(take.take, opts);
+    return { ok: true, arrangement: arrangement2, notes: ["Made from a take file.", ...notes2], conflicts: validate(arrangement2) };
+  }
+  if (d.format === "bckgrnd-msc/project") {
+    return { ok: false, reason: "This is a project file. Open it with Open project; an arrangement is its own file." };
+  }
+  if (d.format !== ARRANGEMENT_FORMAT) return { ok: false, reason: "Not an arrangement or a take." };
+  if (typeof d.version !== "number" || !Number.isInteger(d.version)) return { ok: false, reason: "This arrangement has no version." };
+  if (d.version > ARRANGEMENT_VERSION) {
+    return { ok: false, reason: `This arrangement is version ${d.version}, newer than this app reads (${ARRANGEMENT_VERSION}).` };
+  }
+  if (d.version < ARRANGEMENT_VERSION) return { ok: false, reason: `This arrangement is version ${d.version}; this app reads version ${ARRANGEMENT_VERSION}.` };
+  const errors = validateArrangementShape(doc);
+  if (errors.length > 0) {
+    const first = errors[0].replace(/^\$\.?/, "") || "the document";
+    return { ok: false, reason: `This arrangement doesn't match the arrangement format (${first}${errors.length > 1 ? `, and ${errors.length - 1} more` : ""}).` };
+  }
+  const a = doc;
+  const ids = /* @__PURE__ */ new Set();
+  for (const e of a.events) {
+    if (ids.has(e.id)) return { ok: false, reason: `Two events share the id ${e.id}: ids must be unique.` };
+    ids.add(e.id);
+  }
+  const arrangement = { ...a, events: sortEvents(a.events) };
+  const conflicts = validate(arrangement);
+  const notes = conflicts.length ? [`Opened with ${conflicts.length} conflict${conflicts.length === 1 ? "" : "s"} to fix.`] : [];
+  return { ok: true, arrangement, notes, conflicts };
+}
+var NONE = Object.freeze([]);
+
+// frontend/lib/fills.ts
+var FILL_INDEX = 0;
+var FILL_STYLES = ["classic", "simple", "busy", "syncopated"];
+function fillIndex(styles, style) {
+  const i = styles?.findIndex((f) => f.style === style) ?? -1;
+  return i >= 0 ? i : FILL_INDEX;
+}
+var beatFillsLoad = (styles, beats) => Boolean(styles?.length && beats?.length);
+var FILL_CHOICES = [...FILL_STYLES, "random", "rotate"];
+function withFillStyles(arranged, styles, beats) {
+  return styles?.length ? { ...arranged, fills: [...styles, ...beats ?? []] } : arranged;
+}
+
+// frontend/lib/arrangement-player.ts
+var PROGRAM_VERSION = 1;
+var ID_BASE = 1073741824;
+var PART = { event: 0, fill: 1, scene: 2 };
+var MAX_PLAY_EVENTS = 4096;
+var CUE = { scene: 1, fill: 2, fillInto: 3, rise: 4, riseFill: 5, repeatOn: 6, repeatOff: 7 };
+var CUE_ORDER = { 7: 0, 6: 1, 1: 2, 3: 3, 2: 3, 5: 3, 4: 4 };
+var requestIdOf = (event, part) => ID_BASE + event * 4 + part;
+var NAMES = { full: "Full", sparse: "Sparse", build: "Build", drop: "Drop" };
+var isStyle = (s) => typeof s === "string" && FILL_STYLES.includes(s);
+function initialMix(initial, stemDefaults, notes) {
+  const params = {};
+  const missing = [];
+  for (const id of SCENE_PARAMS) {
+    const v = initial.mix?.params?.[id];
+    if (typeof v === "number" && Number.isFinite(v)) params[id] = v;
+    else {
+      params[id] = fixedDefault(id);
+      missing.push(id);
+    }
+  }
+  const stems = {};
+  for (const id of STEMS) {
+    const s = initial.mix?.stems?.[id];
+    const ok = s && Number.isFinite(s.volume) && Number.isFinite(s.send) && typeof s.muted === "boolean" && typeof s.solo === "boolean";
+    if (ok) stems[id] = { volume: s.volume, send: s.send, muted: s.muted, solo: s.solo };
+    else {
+      stems[id] = { ...stemDefaults[id] };
+      missing.push(`stem ${id}`);
+    }
+  }
+  if (missing.length) {
+    notes.push(`The starting state had no ${missing.join(", ")}: ${missing.length === 1 ? "it starts" : "they start"} from the default${missing.length === 1 ? "" : "s"}.`);
+  }
+  return { params, stems };
+}
+function compileArrangement(a, ctx) {
+  const conflicts = validate(a);
+  if (conflicts.length) {
+    return { ok: false, reason: `This arrangement has ${conflicts.length === 1 ? "a conflict" : `${conflicts.length} conflicts`} to fix first: ${conflicts[0].message}` };
+  }
+  if (a.track !== ctx.track) return { ok: false, reason: `This arrangement is for ${a.track}: load that track to play it.` };
+  if (a.events.length > MAX_PLAY_EVENTS) return { ok: false, reason: `This arrangement has ${a.events.length} events; up to ${MAX_PLAY_EVENTS} can play.` };
+  const notes = [];
+  const lengthSteps = a.lengthBars * STEPS_PER_BAR2;
+  const initial = a.initial;
+  if (!initial) notes.push("This arrangement has no starting state: it starts from the mix as it is now.");
+  const startMix = initial ? initialMix(initial, ctx.stemDefaults, notes) : ctx.live.mix;
+  const bpm = initial?.bpm ?? a.bpm;
+  const swing = initial?.swing ?? ctx.live.swing;
+  const loopBars = initial?.loopBars ?? 0;
+  const division = initial?.repeatDivision ?? 8;
+  const echo = initial?.mix?.params?.["performance.echoThrow"] === 1 ? 1 : 0;
+  if (!(bpm >= 40 && bpm <= 200)) return { ok: false, reason: `Its tempo, ${bpm} BPM, is outside 40 to 200.` };
+  if (!(swing >= 0 && swing <= 1)) return { ok: false, reason: "Its swing is outside 0 to 1." };
+  if (![0, 1, 2, 4, 8, 16].includes(loopBars)) return { ok: false, reason: `Its loop of ${loopBars} bars isn't one the app plays.` };
+  const vectors = [...sceneValues(startMix)];
+  const slotVector = /* @__PURE__ */ new Map();
+  const lanesOf = /* @__PURE__ */ new Map();
+  const vectorFor = (slot) => {
+    const known = slotVector.get(slot);
+    if (known !== void 0) return known;
+    const source = ctx.scenes[slot];
+    if (!source) return `This project has no ${NAMES[slot]} scene.`;
+    const index = vectors.length / 44;
+    vectors.push(...sceneValues(source.mix));
+    slotVector.set(slot, index);
+    lanesOf.set(slot, source.lanes && source.lanes.length ? source.lanes : null);
+    return index;
+  };
+  const styles = ctx.fillStyles;
+  const beats = ctx.beatFills;
+  const fillFor = (style, length) => {
+    const s = isStyle(style) ? style : "classic";
+    if (style !== null && !isStyle(style)) notes.push(`A fill's style "${style}" isn't one this app has: it plays Classic.`);
+    if (length === "beat") {
+      if (!beatFillsLoad(styles, beats)) return "This track's library has no beat fills, and the arrangement has a beat fill.";
+      return styles.length + fillIndex(beats, s);
+    }
+    return fillIndex(styles, s);
+  };
+  const raw = [];
+  const events = /* @__PURE__ */ new Map();
+  const add = (e, index, part, cue) => {
+    const requestId = requestIdOf(index, part);
+    events.set(requestId, e.id);
+    raw.push({ ...cue, event: index, eventId: e.id, requestId });
+  };
+  const blank = { vector: 0, fill: 0, length: 0, arg: 0, accent: 0, lanes: null };
+  for (const [index, e] of a.events.entries()) {
+    switch (e.kind) {
+      case "scene": {
+        const v = vectorFor(e.slot);
+        if (typeof v === "string") return { ok: false, reason: v };
+        add(e, index, PART.event, { ...blank, at: e.at, kind: CUE.scene, vector: v, accent: e.crash ? 1 : 0, lanes: lanesOf.get(e.slot) ?? null });
+        break;
+      }
+      case "fill": {
+        const f = fillFor(e.style, e.length);
+        if (typeof f === "string") return { ok: false, reason: f };
+        const length = e.length === "beat" ? 1 : 0;
+        if (e.into) {
+          const v = vectorFor(e.into);
+          if (typeof v === "string") return { ok: false, reason: v };
+          add(e, index, PART.scene, { ...blank, at: e.at, kind: CUE.fillInto, vector: v, fill: f, length, accent: e.crash ? 1 : 0, lanes: lanesOf.get(e.into) ?? null });
+          events.set(requestIdOf(index, PART.fill), e.id);
+        } else {
+          add(e, index, PART.fill, { ...blank, at: e.at, kind: CUE.fill, fill: f, length });
+        }
+        break;
+      }
+      case "rise": {
+        const v = vectorFor(e.slot);
+        if (typeof v === "string") return { ok: false, reason: v };
+        add(e, index, PART.event, { ...blank, at: e.at, kind: CUE.rise, vector: v, arg: e.bars, accent: e.crash ? 1 : 0, lanes: lanesOf.get(e.slot) ?? null });
+        if (e.withFill) {
+          const f = fillFor(null, "bar");
+          if (typeof f === "string") return { ok: false, reason: f };
+          add(e, index, PART.fill, { ...blank, at: e.at + (e.bars - 1) * STEPS_PER_BAR2, kind: CUE.riseFill, fill: f });
+        }
+        break;
+      }
+      case "repeat": {
+        add(e, index, PART.event, { ...blank, at: e.at, kind: CUE.repeatOn, arg: e.division });
+        add(e, index, PART.event, { ...blank, at: e.at + e.length, kind: CUE.repeatOff });
+        break;
+      }
+    }
+  }
+  raw.sort((x, y) => x.at - y.at || CUE_ORDER[x.kind] - CUE_ORDER[y.kind] || x.event - y.event);
+  const endMode = ctx.endMode === "tail" ? 1 : 0;
+  const header = [PROGRAM_VERSION, lengthSteps, bpm, swing, loopBars, division, echo, endMode];
+  const cues = [];
+  const lanes = [];
+  raw.forEach((c, i) => {
+    cues.push(c.at, c.kind, c.event, c.vector, c.fill, c.length, c.arg, c.accent);
+    if (c.lanes) lanes.push({ cue: i, data: c.lanes });
+  });
+  return {
+    ok: true,
+    program: {
+      wire: { header, cues, vectors, lanes },
+      lengthSteps,
+      bpm,
+      cues: raw.map((c) => ({ at: c.at, kind: c.kind, eventId: c.eventId, requestId: c.requestId })),
+      events,
+      notes
+    }
+  };
+}
+
+// frontend/lib/arrangement-renderer.ts
+var ARRANGEMENT_TAIL_SECONDS = 2;
+var ARRANGEMENT_FADE_SECONDS = 0.02;
+var ARRANGEMENT_MAX_SECONDS = 30 * 60;
+var ARRANGEMENT_RATES = [44100, 48e3];
+var WAV_HEADER_BYTES = 44;
+var BYTES_PER_FRAME = 4;
+var CHUNK_FRAMES = 65536;
+var ARRANGEMENT_RENDERER_VERSION = "arrangement-renderer-1";
+var DEFAULT_ARRANGEMENT_RENDER = { sampleRate: 48e3, tail: true };
+function renderContext(project, source, fillStyles, beatFills) {
+  const lanes = (sets) => {
+    const ids = Object.keys(sets ?? {});
+    if (!sets || ids.length === 0) return null;
+    return compileLanes(ids.map((l) => {
+      const v = sets[l];
+      return isFactoryRef(v) ? factoryPattern(source, l) : v;
+    }));
+  };
+  return {
+    track: project.trackId,
+    scenes: Object.fromEntries(project.scenes.slots.map((s) => [s.slot, { mix: s, lanes: lanes(s.patterns) }])),
+    fillStyles,
+    beatFills,
+    live: { mix: { params: project.params, stems: project.stems }, swing: project.params["transport.swing"] },
+    stemDefaults: projectFromTrack(source).stems,
+    endMode: "tail"
+  };
+}
+function estimateArrangement(a, settings) {
+  const lengthSteps = a.lengthBars * STEPS_PER_BAR2;
+  const bpm = a.initial?.bpm ?? a.bpm;
+  const musicSeconds = lengthSteps * 15 / bpm;
+  const tailSeconds = settings.tail ? ARRANGEMENT_TAIL_SECONDS : 0;
+  const frames = Math.round(musicSeconds * settings.sampleRate) + Math.round(tailSeconds * settings.sampleRate);
+  const refusal = !(bpm > 0) ? "This arrangement has no tempo." : musicSeconds > ARRANGEMENT_MAX_SECONDS ? `This arrangement is ${formatDuration(musicSeconds)} long; the export renders up to ${formatDuration(ARRANGEMENT_MAX_SECONDS)}.` : null;
+  return { lengthBars: a.lengthBars, lengthSteps, bpm, musicSeconds, tailSeconds, seconds: musicSeconds + tailSeconds, frames, bytes: WAV_HEADER_BYTES + frames * BYTES_PER_FRAME, refusal };
+}
+function formatDuration(seconds) {
+  const s = Math.max(0, Math.round(seconds));
+  const p2 = (n) => String(n).padStart(2, "0");
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60;
+  return h ? `${h}:${p2(m)}:${p2(r)}` : `${m}:${p2(r)}`;
+}
+function wavHeader(frames, sampleRate) {
+  const out = new Uint8Array(WAV_HEADER_BYTES);
+  const view = new DataView(out.buffer);
+  const text = (offset, value) => [...value].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
+  const data = frames * BYTES_PER_FRAME;
+  text(0, "RIFF");
+  view.setUint32(4, 36 + data, true);
+  text(8, "WAVE");
+  text(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 2, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * BYTES_PER_FRAME, true);
+  view.setUint16(32, BYTES_PER_FRAME, true);
+  view.setUint16(34, 16, true);
+  text(36, "data");
+  view.setUint32(40, data, true);
+  return out;
+}
+var EVENT_ROWS = 512;
+var EVENT_WIDTH = 5;
+function compileForRender(input) {
+  const ctx = renderContext(input.snapshot.project, input.source, input.fillStyles, input.beatFills);
+  return compileArrangement(input.arrangement, ctx);
+}
+async function renderArrangement(EngineClass, input, settings, opts = {}) {
+  const { signal, progress } = opts;
+  const rate = settings.sampleRate;
+  if (!ARRANGEMENT_RATES.includes(rate)) throw new Error("Arrangements export at 44.1 or 48 kHz.");
+  const estimate = estimateArrangement(input.arrangement, settings);
+  if (estimate.refusal) throw new Error(estimate.refusal);
+  const compiled = compileForRender(input);
+  if (!compiled.ok) throw new Error(compiled.reason);
+  const program = compiled.program;
+  signal?.throwIfAborted();
+  const tailFrames = settings.tail ? Math.round(ARRANGEMENT_TAIL_SECONDS * rate) : 0;
+  const fadeFrames = Math.round(ARRANGEMENT_FADE_SECONDS * rate);
+  const limitFrames = estimate.frames + program.lengthSteps + rate;
+  const engine = new EngineClass(rate);
+  const chunks = [];
+  const pending = new Float32Array((CHUNK_FRAMES + fadeFrames + 128) * 2);
+  let held = 0;
+  let written = 0;
+  let peak = 0;
+  let sum = 0;
+  const emit = (frames, totalFrames) => {
+    const pcm = new Uint8Array(frames * BYTES_PER_FRAME);
+    const view = new DataView(pcm.buffer);
+    for (let i = 0; i < frames; i++) {
+      const n = written + i;
+      let gain = 1;
+      if (totalFrames !== null && fadeFrames > 0 && totalFrames - 1 - n < fadeFrames) {
+        gain = 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, totalFrames - 1 - n) / fadeFrames);
+      }
+      for (let ch = 0; ch < 2; ch++) {
+        const value = pending[i * 2 + ch] * gain;
+        if (!Number.isFinite(value)) throw new Error("Engine produced a non-finite sample. Export discarded.");
+        const a = Math.abs(value);
+        if (a > peak) peak = a;
+        sum += value * value;
+        view.setInt16(i * 4 + ch * 2, Math.round(Math.max(-1, Math.min(1, value)) * 32767), true);
+      }
+    }
+    pending.copyWithin(0, frames * 2, held * 2);
+    held -= frames;
+    written += frames;
+    if (opts.chunk) opts.chunk(pcm);
+    else chunks.push(pcm);
+  };
+  let musicFrames = -1;
+  let total = 0;
+  try {
+    const project = structuredClone(input.snapshot.project);
+    applyProject(engine, { ...input.snapshot, project }, withFillStyles(input.source, input.fillStyles, input.beatFills));
+    const w = program.wire;
+    if (engine.arrangement_load(Float64Array.from(w.header), Float64Array.from(w.cues), Float32Array.from(w.vectors)) !== 0) {
+      throw new Error("The engine refused the arrangement.");
+    }
+    for (const { cue, data } of w.lanes) {
+      if (!engine.arrangement_lanes(cue >>> 0, data)) throw new Error("The engine refused a scene's lanes.");
+    }
+    engine.reset_noise();
+    if (engine.arrangement_play(false) !== 0) throw new Error("The engine refused to play the arrangement.");
+    const left = new Float32Array(128), right = new Float32Array(128);
+    const rows = opts.events && engine.take_events_into ? new Float64Array(EVENT_ROWS * EVENT_WIDTH) : null;
+    let rendered = 0;
+    let yieldAt = 0;
+    for (; ; ) {
+      const want = musicFrames < 0 ? 128 : Math.min(128, musicFrames + tailFrames - rendered);
+      if (want <= 0) break;
+      const l = want === 128 ? left : left.subarray(0, want), r = want === 128 ? right : right.subarray(0, want);
+      engine.process(l, r);
+      if (rows) {
+        let n;
+        while ((n = engine.take_events_into(rows)) > 0) opts.events(rows, n);
+      }
+      let keep = want;
+      if (musicFrames < 0 && !engine.arrangement_active()) {
+        const at = engine.arrangement_end_offset();
+        if (at < 0 || at >= want) throw new Error("The arrangement stopped before its end.");
+        musicFrames = rendered + at;
+        total = musicFrames + tailFrames;
+        keep = Math.min(want, total - rendered);
+      }
+      for (let i = 0; i < keep; i++) {
+        pending[(held + i) * 2] = l[i];
+        pending[(held + i) * 2 + 1] = r[i];
+      }
+      held += keep;
+      rendered += want;
+      if (held >= CHUNK_FRAMES + fadeFrames) emit(CHUNK_FRAMES, musicFrames < 0 ? null : total);
+      if (musicFrames < 0 && rendered > limitFrames) throw new Error("The arrangement never reached its end.");
+      if (rendered >= yieldAt) {
+        yieldAt = rendered + 16384;
+        const expected = musicFrames < 0 ? estimate.frames : total;
+        progress?.(Math.min(99, Math.floor(100 * rendered / Math.max(1, expected))));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        signal?.throwIfAborted();
+      }
+    }
+    while (held > 0) emit(Math.min(held, CHUNK_FRAMES), total);
+  } finally {
+    engine.free();
+  }
+  signal?.throwIfAborted();
+  progress?.(100);
+  return {
+    header: wavHeader(total, rate),
+    chunks,
+    frames: total,
+    musicFrames,
+    tailFrames,
+    sampleRate: rate,
+    seconds: total / rate,
+    bytes: WAV_HEADER_BYTES + total * BYTES_PER_FRAME,
+    lengthBars: input.arrangement.lengthBars,
+    bpm: program.bpm,
+    projectId: input.snapshot.id,
+    revision: input.snapshot.revision,
+    arrangementCreatedAt: input.arrangement.createdAt,
+    renderer: `${ARRANGEMENT_RENDERER_VERSION}+${RENDERER_VERSION}`,
+    format: "wav/pcm16/stereo",
+    peak,
+    rms: Math.sqrt(sum / Math.max(1, total * 2)),
+    notes: program.notes
+  };
+}
 export {
+  ARRANGEMENT_FORMAT,
+  ARRANGEMENT_MAX_SECONDS,
+  ARRANGEMENT_RATES,
+  ARRANGEMENT_RENDERER_VERSION,
+  ARRANGEMENT_TAIL_SECONDS,
+  ARRANGEMENT_VERSION,
+  DEFAULT_ARRANGEMENT_RENDER,
   DEFAULT_RENDER,
   RENDERER_VERSION,
   applyProject,
   canonical,
+  compileForRender,
   contentHash,
+  estimateArrangement,
+  formatDuration,
   migrateProject,
+  openArrangementText,
   projectFromTrack,
   readSnapshot,
+  renderArrangement,
+  renderContext,
   renderProject,
   resolvedArrangement,
-  snapshotOf
+  snapshotOf,
+  validate as validateArrangement,
+  wavHeader
 };

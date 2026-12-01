@@ -19,6 +19,67 @@ export class Engine {
      */
     active_fill(): number | undefined;
     /**
+     * Whether an arrangement is playing.
+     */
+    arrangement_active(): boolean;
+    /**
+     * The sample, in the `process()` call during which the arrangement playing reached
+     * its end (its last step played, no loop), of the end onset: the first sample after
+     * the music. -1 until it has, and again from the next Play. An offline render
+     * (Night 14) counts the frames it rendered before that call and adds this, so the
+     * music's length in samples is the engine's own, never a second clock's estimate.
+     */
+    arrangement_end_offset(): number;
+    /**
+     * The lanes cue `index` sets, as a pattern payload (`docs/NIGHT4_PROTOCOL.md`).
+     * False (nothing changed) for a payload that does not parse, a cue that is not a
+     * scene, a Fill into or a Rise, no program, or while it plays.
+     */
+    arrangement_lanes(index: number, data: Float32Array): boolean;
+    /**
+     * The loaded arrangement's length in steps, 0 with none.
+     */
+    arrangement_length(): number;
+    /**
+     * Load a compiled arrangement (`docs/NIGHT13_SPEC.md`, The cue program). Returns 0
+     * when it is kept, otherwise 1 (invalid) and nothing changes. Everything is checked
+     * first: the header's ranges, every vector as a scene, cues sorted by position and
+     * inside the length, each on its kind's grid, every fill on the loaded track, every
+     * Rise and Fill into landing before the end. An arrangement playing now ends first
+     * (reason 10) and the new one replaces it. Its lanes follow, one
+     * [`Engine::arrangement_lanes`] call per cue that has them.
+     */
+    arrangement_load(header: Float64Array, cues: Float64Array, vectors: Float32Array): number;
+    /**
+     * The pass playing: 1 from Play, up by one at each loop wrap; 0 when none plays.
+     */
+    arrangement_pass(): number;
+    /**
+     * Play the loaded arrangement from bar 1, looping at its end with `loop_on`. Returns
+     * 0, or 1 with nothing loaded, 3 during a scratch, brake or backspin. Playing one
+     * already restarts it (`arrangement ended`, reason 10, then `started`).
+     *
+     * Whatever was queued is cancelled (reason 3) and held gestures are let go, as Play
+     * from the top would. The mix, tempo, swing, loop, division and latch are kept to
+     * put back at the end; the initial state goes in; the transport starts on song
+     * step 0, voices released and tails cleared first so every start is the same.
+     */
+    arrangement_play(loop_on: boolean): number;
+    /**
+     * The position of the onset sounding now, in steps from bar 1; -1 when none is
+     * playing or before its first onset. For the playhead.
+     */
+    arrangement_position(): number;
+    /**
+     * Loop at the end, or not, from now on. Kept for the next Play too.
+     */
+    arrangement_set_loop(on: boolean): void;
+    /**
+     * Stop the arrangement playing (`arrangement ended`, reason 10): the transport stops
+     * as for Stop, and the state from before Play comes back. False if none is playing.
+     */
+    arrangement_stop(): boolean;
+    /**
      * Capture the last ~1.35 s of output and play it backwards with a rising rate.
      *
      * This replaces the original's `ScriptProcessorNode` tap. If nothing worth
@@ -331,6 +392,13 @@ export class Engine {
      */
     repeat_looping(): boolean;
     /**
+     * Put the thread's noise stream (hats, claps, the riser) back to where a fresh
+     * thread starts it, so an offline render that calls this first is byte-for-byte
+     * repeatable on a thread that rendered before (Night 14). The stream is shared by
+     * every engine on the thread: never call it while another engine plays live.
+     */
+    reset_noise(): void;
+    /**
      * Samples until the next downbeat `bars` from now, at least `min_ahead` away.
      *
      * The worklet uses this to schedule an auto-mix handover on a musical boundary
@@ -487,6 +555,16 @@ export interface InitOutput {
     readonly __wbg_engine_free: (a: number, b: number) => void;
     readonly engine_active_build: (a: number) => number;
     readonly engine_active_fill: (a: number) => number;
+    readonly engine_arrangement_active: (a: number) => number;
+    readonly engine_arrangement_end_offset: (a: number) => number;
+    readonly engine_arrangement_lanes: (a: number, b: number, c: number, d: number) => number;
+    readonly engine_arrangement_length: (a: number) => number;
+    readonly engine_arrangement_load: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly engine_arrangement_pass: (a: number) => number;
+    readonly engine_arrangement_play: (a: number, b: number) => number;
+    readonly engine_arrangement_position: (a: number) => number;
+    readonly engine_arrangement_set_loop: (a: number, b: number) => void;
+    readonly engine_arrangement_stop: (a: number) => number;
     readonly engine_backspin: (a: number) => void;
     readonly engine_base_into: (a: number, b: number, c: number, d: any) => number;
     readonly engine_brake: (a: number) => void;
@@ -530,6 +608,7 @@ export interface InitOutput {
     readonly engine_release_gestures: (a: number) => void;
     readonly engine_repeat_division: (a: number) => number;
     readonly engine_repeat_looping: (a: number) => number;
+    readonly engine_reset_noise: (a: number) => void;
     readonly engine_samples_to_next_downbeat: (a: number, b: number, c: number) => number;
     readonly engine_scope_json: (a: number) => [number, number];
     readonly engine_scratch_end: (a: number, b: number) => void;

@@ -40,6 +40,120 @@ export class Engine {
         return ret === Number.MAX_SAFE_INTEGER ? undefined : ret;
     }
     /**
+     * Whether an arrangement is playing.
+     * @returns {boolean}
+     */
+    arrangement_active() {
+        const ret = wasm.engine_arrangement_active(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * The sample, in the `process()` call during which the arrangement playing reached
+     * its end (its last step played, no loop), of the end onset: the first sample after
+     * the music. -1 until it has, and again from the next Play. An offline render
+     * (Night 14) counts the frames it rendered before that call and adds this, so the
+     * music's length in samples is the engine's own, never a second clock's estimate.
+     * @returns {number}
+     */
+    arrangement_end_offset() {
+        const ret = wasm.engine_arrangement_end_offset(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * The lanes cue `index` sets, as a pattern payload (`docs/NIGHT4_PROTOCOL.md`).
+     * False (nothing changed) for a payload that does not parse, a cue that is not a
+     * scene, a Fill into or a Rise, no program, or while it plays.
+     * @param {number} index
+     * @param {Float32Array} data
+     * @returns {boolean}
+     */
+    arrangement_lanes(index, data) {
+        const ptr0 = passArrayF32ToWasm0(data, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.engine_arrangement_lanes(this.__wbg_ptr, index, ptr0, len0);
+        return ret !== 0;
+    }
+    /**
+     * The loaded arrangement's length in steps, 0 with none.
+     * @returns {number}
+     */
+    arrangement_length() {
+        const ret = wasm.engine_arrangement_length(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Load a compiled arrangement (`docs/NIGHT13_SPEC.md`, The cue program). Returns 0
+     * when it is kept, otherwise 1 (invalid) and nothing changes. Everything is checked
+     * first: the header's ranges, every vector as a scene, cues sorted by position and
+     * inside the length, each on its kind's grid, every fill on the loaded track, every
+     * Rise and Fill into landing before the end. An arrangement playing now ends first
+     * (reason 10) and the new one replaces it. Its lanes follow, one
+     * [`Engine::arrangement_lanes`] call per cue that has them.
+     * @param {Float64Array} header
+     * @param {Float64Array} cues
+     * @param {Float32Array} vectors
+     * @returns {number}
+     */
+    arrangement_load(header, cues, vectors) {
+        const ptr0 = passArrayF64ToWasm0(header, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(cues, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF32ToWasm0(vectors, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.engine_arrangement_load(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
+        return ret;
+    }
+    /**
+     * The pass playing: 1 from Play, up by one at each loop wrap; 0 when none plays.
+     * @returns {number}
+     */
+    arrangement_pass() {
+        const ret = wasm.engine_arrangement_pass(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Play the loaded arrangement from bar 1, looping at its end with `loop_on`. Returns
+     * 0, or 1 with nothing loaded, 3 during a scratch, brake or backspin. Playing one
+     * already restarts it (`arrangement ended`, reason 10, then `started`).
+     *
+     * Whatever was queued is cancelled (reason 3) and held gestures are let go, as Play
+     * from the top would. The mix, tempo, swing, loop, division and latch are kept to
+     * put back at the end; the initial state goes in; the transport starts on song
+     * step 0, voices released and tails cleared first so every start is the same.
+     * @param {boolean} loop_on
+     * @returns {number}
+     */
+    arrangement_play(loop_on) {
+        const ret = wasm.engine_arrangement_play(this.__wbg_ptr, loop_on);
+        return ret;
+    }
+    /**
+     * The position of the onset sounding now, in steps from bar 1; -1 when none is
+     * playing or before its first onset. For the playhead.
+     * @returns {number}
+     */
+    arrangement_position() {
+        const ret = wasm.engine_arrangement_position(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * Loop at the end, or not, from now on. Kept for the next Play too.
+     * @param {boolean} on
+     */
+    arrangement_set_loop(on) {
+        wasm.engine_arrangement_set_loop(this.__wbg_ptr, on);
+    }
+    /**
+     * Stop the arrangement playing (`arrangement ended`, reason 10): the transport stops
+     * as for Stop, and the state from before Play comes back. False if none is playing.
+     * @returns {boolean}
+     */
+    arrangement_stop() {
+        const ret = wasm.engine_arrangement_stop(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
      * Capture the last ~1.35 s of output and play it backwards with a rising rate.
      *
      * This replaces the original's `ScriptProcessorNode` tap. If nothing worth
@@ -616,6 +730,15 @@ export class Engine {
     repeat_looping() {
         const ret = wasm.engine_repeat_looping(this.__wbg_ptr);
         return ret !== 0;
+    }
+    /**
+     * Put the thread's noise stream (hats, claps, the riser) back to where a fresh
+     * thread starts it, so an offline render that calls this first is byte-for-byte
+     * repeatable on a thread that rendered before (Night 14). The stream is shared by
+     * every engine on the thread: never call it while another engine plays live.
+     */
+    reset_noise() {
+        wasm.engine_reset_noise(this.__wbg_ptr);
     }
     /**
      * Samples until the next downbeat `bars` from now, at least `min_ahead` away.
