@@ -1,0 +1,12 @@
+export { readSnapshot, snapshotOf, canonical, contentHash, RENDERER_VERSION } from './snapshot.js';
+export type { Snapshot } from './snapshot.js';
+export { renderProject, applyProject, DEFAULT_RENDER } from './project-renderer.js';
+export type { RenderSettings, RenderEngine } from './project-renderer.js';
+export { projectFromTrack, migrateProject } from './contract.js';
+export type { Project } from './contract.js';
+export { resolvedArrangement } from './patterns.js';
+export type { TrackArrangement, TrackSummary } from './types.js';
+export { renderArrangement, estimateArrangement, compileForRender, renderContext, wavHeader, formatDuration, ARRANGEMENT_TAIL_SECONDS, ARRANGEMENT_MAX_SECONDS, ARRANGEMENT_RATES, ARRANGEMENT_RENDERER_VERSION, DEFAULT_ARRANGEMENT_RENDER, } from './arrangement-renderer.js';
+export type { ArrangementRenderInput, ArrangementRenderResult, ArrangementRenderSettings, ArrangementEstimate, ArrangementEngine } from './arrangement-renderer.js';
+export { validate as validateArrangement, openArrangementText, ARRANGEMENT_FORMAT, ARRANGEMENT_VERSION } from './arrangement.js';
+export type { Arrangement, ArrangementEvent, Conflict as ArrangementConflict } from './arrangement.js';
