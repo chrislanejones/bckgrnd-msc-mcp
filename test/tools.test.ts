@@ -53,18 +53,23 @@ const hasFfmpeg = (() => {
 })();
 
 describe('the tool list', () => {
-  it('offers the ten tools', async () => {
+  it('offers the fifteen tools', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       'bckgrnd_beat_map',
       'bckgrnd_check_setup',
+      'bckgrnd_create_arrangement',
+      'bckgrnd_edit_arrangement',
+      'bckgrnd_inspect_arrangement',
       'bckgrnd_list_tracks',
       'bckgrnd_mix_under_voice',
       'bckgrnd_mix_video',
       'bckgrnd_presets',
       'bckgrnd_preview_tracks',
+      'bckgrnd_render_arrangement',
       'bckgrnd_render_project',
       'bckgrnd_render_track',
+      'bckgrnd_validate_arrangement',
       'bckgrnd_validate_project',
     ]);
   });
