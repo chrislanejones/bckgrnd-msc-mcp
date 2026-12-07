@@ -20,7 +20,7 @@
  * | `.dirty`, `.conflicts`, `.notes`, `.canUndo`, `.canRedo`, `.snap`, `.selected`, `.selection` | Reactive state |
  * | `.setSnap(s)`, `.select(id)`, `.selectMany(ids)`, `.toggleSelect(id)` | The snap preference (`bckgrnd-msc:arrangement-snap`), the selection |
  * | `.fromTake()`, `.startEmpty()`, `.open(text, filename?)`, `.close()` | Make, open or close one |
- * | `.move(id, at)`, `.nudge(id, dir, by?)`, `.remove(id)`, `.duplicate(id)`, `.insert(kind, at, props?)`, `.update(id, props)` | Edits: `Result` |
+ * | `.move(id, at)`, `.nudge(id, dir, by?)`, `.remove(id)`, `.duplicate(id)`, `.insert(kind, at, props?)` (scene, fill, rise, repeat), `.update(id, props)` | Edits: `Result` |
  * | `.nudgeSelection(dir, by?)`, `.removeSelection()`, `.setLength(bars)`, `.minLength()` | Edits on the whole selection, and the length |
  * | `.undo()`, `.redo()` | History, 200 steps, selection included |
  * | `.save()`, `.exportArrangement()` | Download, or `{ filename, json }` |
@@ -227,7 +227,12 @@ export declare function openArrangementText(text: string, opts?: {
 export type InsertProps = {
     scene: Partial<Pick<SceneEvent, 'slot' | 'crash'>>;
     fill: Partial<Pick<FillEvent, 'style' | 'length' | 'into' | 'crash'>>;
+    /** Night 15B: a Rise (2, 4 or 8 bars; to the next slot unless given). The MCP's edit tool inserts these. */
+    rise: Partial<Pick<RiseEvent, 'slot' | 'bars' | 'withFill' | 'crash'>>;
+    /** Night 15B: a Beat Repeat (1/8 for one beat unless given). */
+    repeat: Partial<Pick<RepeatEvent, 'division' | 'length'>>;
 };
+export type InsertKind = keyof InsertProps;
 /** What `update` may change, by kind. `at` moves it (snapped). */
 export type UpdateProps = Partial<{
     at: number;
@@ -306,8 +311,12 @@ export declare class ArrangementEditor {
     setLength(bars: number): Result;
     /** A copy at the next free place after it, on its effective grid. */
     duplicate(id: string): Result;
-    /** Insert a scene (the next slot after the scene sounding there) or a fill (the current style and length). */
-    insert<K extends 'scene' | 'fill'>(kind: K, at: number, props?: InsertProps[K]): Result;
+    /**
+     * Insert a scene (the next slot after the scene sounding there), a fill (the current
+     * style and length), a Rise (to the next slot, 4 bars, no fill, no crash) or a Beat
+     * Repeat (1/8, one beat). Snapped and conflict-checked like every edit.
+     */
+    insert<K extends InsertKind>(kind: K, at: number, props?: InsertProps[K]): Result;
     /** Change an event's own fields (not its kind or id). A move snaps. */
     update(id: string, props: UpdateProps): Result;
     private selectedEvents;

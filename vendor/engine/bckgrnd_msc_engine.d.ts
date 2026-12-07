@@ -19,66 +19,45 @@ export class Engine {
      */
     active_fill(): number | undefined;
     /**
-     * Whether an arrangement is playing.
-     */
-    arrangement_active(): boolean;
-    /**
      * The sample, in the `process()` call during which the arrangement playing reached
-     * its end (its last step played, no loop), of the end onset: the first sample after
-     * the music. -1 until it has, and again from the next Play. An offline render
-     * (Night 14) counts the frames it rendered before that call and adds this, so the
-     * music's length in samples is the engine's own, never a second clock's estimate.
+     * its end, of the end onset: the first sample after the music. -1 until it has,
+     * when it ended any other way, and again from the next Play. An offline render
+     * (Night 14, `docs/NIGHT14_SPEC.md`) counts the frames it rendered before that call
+     * and adds this, so the music's length in samples is the engine's own, never a
+     * second clock's estimate.
      */
     arrangement_end_offset(): number;
     /**
-     * The lanes cue `index` sets, as a pattern payload (`docs/NIGHT4_PROTOCOL.md`).
-     * False (nothing changed) for a payload that does not parse, a cue that is not a
-     * scene, a Fill into or a Rise, no program, or while it plays.
-     */
-    arrangement_lanes(index: number, data: Float32Array): boolean;
-    /**
-     * The loaded arrangement's length in steps, 0 with none.
+     * The loaded arrangement's length in steps, 0 when none is loaded.
      */
     arrangement_length(): number;
     /**
-     * Load a compiled arrangement (`docs/NIGHT13_SPEC.md`, The cue program). Returns 0
-     * when it is kept, otherwise 1 (invalid) and nothing changes. Everything is checked
-     * first: the header's ranges, every vector as a scene, cues sorted by position and
-     * inside the length, each on its kind's grid, every fill on the loaded track, every
-     * Rise and Fill into landing before the end. An arrangement playing now ends first
-     * (reason 10) and the new one replaces it. Its lanes follow, one
-     * [`Engine::arrangement_lanes`] call per cue that has them.
-     */
-    arrangement_load(header: Float64Array, cues: Float64Array, vectors: Float32Array): number;
-    /**
-     * The pass playing: 1 from Play, up by one at each loop wrap; 0 when none plays.
-     */
-    arrangement_pass(): number;
-    /**
-     * Play the loaded arrangement from bar 1, looping at its end with `loop_on`. Returns
-     * 0, or 1 with nothing loaded, 3 during a scratch, brake or backspin. Playing one
-     * already restarts it (`arrangement ended`, reason 10, then `started`).
+     * Load a compiled arrangement (`docs/ARRANGEMENT_PLAYBACK.md`): `cues`, [`CUE_WIDTH`]
+     * numbers each, sorted by step; `scenes`, the four slots' 44-value vectors (full,
+     * sparse, build, drop); and its length in steps. Returns 0 when loaded, otherwise
+     * a [`refusal`] code, and keeps whatever was loaded before. Nothing plays until
+     * [`Engine::arrangement_play`]. Refused with 3 while one is playing.
      *
-     * Whatever was queued is cancelled (reason 3) and held gestures are let go, as Play
-     * from the top would. The mix, tempo, swing, loop, division and latch are kept to
-     * put back at the end; the initial state goes in; the transport starts on song
-     * step 0, voices released and tails cleared first so every start is the same.
+     * Message handler only: this copies the cues in, the one allocation.
      */
-    arrangement_play(loop_on: boolean): number;
+    arrangement_load(cues: Float32Array, scenes: Float32Array, length_steps: number): number;
     /**
-     * The position of the onset sounding now, in steps from bar 1; -1 when none is
-     * playing or before its first onset. For the playhead.
+     * Play the loaded arrangement from its step 0: Play (from song step 0), then ask
+     * for step 0's fills, Rise and repeat, so they start on the first onset. The host
+     * sets the initial mix, tempo, swing and loop first. Returns false (nothing
+     * changed) when none is loaded. Posts `arrangement started` (70, `a` = the length
+     * in steps). Playing again starts over.
      */
-    arrangement_position(): number;
+    arrangement_play(): boolean;
     /**
-     * Loop at the end, or not, from now on. Kept for the next Play too.
+     * Whether an arrangement is playing.
      */
-    arrangement_set_loop(on: boolean): void;
+    arrangement_playing(): boolean;
     /**
-     * Stop the arrangement playing (`arrangement ended`, reason 10): the transport stops
-     * as for Stop, and the state from before Play comes back. False if none is playing.
+     * The arrangement step of the last onset played, -1 before the first or when none
+     * is playing. For the playhead.
      */
-    arrangement_stop(): boolean;
+    arrangement_step(): number;
     /**
      * Capture the last ~1.35 s of output and play it backwards with a rising rate.
      *
@@ -555,16 +534,12 @@ export interface InitOutput {
     readonly __wbg_engine_free: (a: number, b: number) => void;
     readonly engine_active_build: (a: number) => number;
     readonly engine_active_fill: (a: number) => number;
-    readonly engine_arrangement_active: (a: number) => number;
     readonly engine_arrangement_end_offset: (a: number) => number;
-    readonly engine_arrangement_lanes: (a: number, b: number, c: number, d: number) => number;
     readonly engine_arrangement_length: (a: number) => number;
-    readonly engine_arrangement_load: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
-    readonly engine_arrangement_pass: (a: number) => number;
-    readonly engine_arrangement_play: (a: number, b: number) => number;
-    readonly engine_arrangement_position: (a: number) => number;
-    readonly engine_arrangement_set_loop: (a: number, b: number) => void;
-    readonly engine_arrangement_stop: (a: number) => number;
+    readonly engine_arrangement_load: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly engine_arrangement_play: (a: number) => number;
+    readonly engine_arrangement_playing: (a: number) => number;
+    readonly engine_arrangement_step: (a: number) => number;
     readonly engine_backspin: (a: number) => void;
     readonly engine_base_into: (a: number, b: number, c: number, d: any) => number;
     readonly engine_brake: (a: number) => void;
