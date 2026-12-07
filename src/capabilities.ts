@@ -24,7 +24,7 @@ const hasArgument = (tools: Tool[], names: string[]) => tools.some((t) => names.
 
 /**
  * Each flag is true only when the server advertises the tool or argument that provides it.
- * The names on the right are the ones a future release would add; none exist in 0.4.0.
+ * Some names on the right are ones a future release would add (project editing, timelines).
  */
 const CAPABILITIES = {
   project_rendering: (t: Tool[]) => hasTool(t, 'bckgrnd_render_project'),
@@ -34,8 +34,7 @@ const CAPABILITIES = {
   individual_stem_volume: (t: Tool[]) => hasArgument(t, ['stem_volumes', 'stem_volume']),
   scheduled_scene_launches: (t: Tool[]) => hasArgument(t, ['scene_launches', 'scene_schedule']),
   fill_style_rendering: (t: Tool[]) => hasArgument(t, ['fill_style', 'fill_styles']),
-  // Night 15 (proposed in the app's docs/NIGHT14_SPEC.md): off until those tools exist,
-  // even though the vendored engine and runtime can already render an arrangement.
+  // Night 15B: on with the arrangement tools (src/arrangements.ts), as for every flag.
   arrangement_rendering: (t: Tool[]) => hasTool(t, 'bckgrnd_render_arrangement'),
   arrangement_editing: (t: Tool[]) => hasTool(t, 'bckgrnd_create_arrangement') || hasTool(t, 'bckgrnd_edit_arrangement'),
 } as const;

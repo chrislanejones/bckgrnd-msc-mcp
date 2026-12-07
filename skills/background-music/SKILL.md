@@ -77,7 +77,8 @@ argument a tool's input schema doesn't have, even if the engine has the feature.
 | Validate and render a saved project, or mix it under a voice | Edit a project, or write a new `.bckgrnd.json` |
 | Read project versions 1 to 4 | Read a v5 or newer project (refused by name) |
 | Map every beat and bar of a stock track | Map beats of a project whose tempo was changed |
-| Mix under a voice, preview, master, export video | Launch scenes on a schedule, play fills, render a timeline |
+| Mix under a voice, preview, master, export video | Render a free-form timeline of stems |
+| Compose, check, edit and render an arrangement (scenes, fills, Rises, Beat Repeats) that opens in the app | Change what a scene slot contains |
 
 When a request needs something in the right column, tell the user it isn't
 supported by this server version and offer the nearest thing in the left one.
@@ -161,6 +162,25 @@ from the voice target. Report the measured `output_lufs`,
 `output_true_peak_dbfs` and `mastering_target_met`; do not claim a target was
 met when the returned flag is false. These are user-selected targets, not a
 promise of platform certification.
+
+## Compose an arrangement
+
+When the user wants music that changes over time (a sparse start, a build, a
+smooth ending) rather than a loop, and `capabilities.arrangement_rendering` is
+true:
+
+1. `bckgrnd_create_arrangement` with the track (or `project_path`), the length
+   (`length_seconds`) and their words as `brief`. The shape is chosen from the
+   brief (`intro`, `corporate`, `podcast`, `peaks`); pass `shape` when they say
+   which. Report the bars and exact seconds it returns; a length is whole bars.
+2. `bckgrnd_inspect_arrangement` if they want to see what happens when.
+3. `bckgrnd_edit_arrangement` for changes ("a Rise into the drop at bar 9", "end
+   on Full"). An edit that would clash is refused whole; read them the reason.
+4. `bckgrnd_render_arrangement` for the WAV, or give them the `.json`: it opens
+   in the app's arrangement drawer (Open) on the web, desktop or phone.
+
+Under speech, prefer `podcast` (no fills) and still mix with
+`bckgrnd_mix_under_voice` from the rendered WAV as `music_path`.
 
 ## Export audio or video
 
