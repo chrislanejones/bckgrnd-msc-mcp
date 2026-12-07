@@ -1,4 +1,4 @@
-// Render parity: the MCP's own project path (file -> loadProject -> worker render)
+// Render parity: the MCP's own project path (and, since Night 15B, its arrangement path) (file -> loadProject -> worker render)
 // against the app checkout's built engine and shared renderer, for every library
 // track at 44.1 and 48 kHz plus the saved-project fixtures. WAVs must be
 // byte-identical. Each render gets a fresh worker, so a fresh WASM instance and
@@ -95,6 +95,71 @@ for (const sampleRate of [44100, 48000]) {
     console.log(`${same && audible ? 'ok  ' : 'FAIL'}  ${String(sampleRate).padEnd(5)}  ${(job.track ?? job.label).padEnd(46)} ${ref.frames} frames  peak ${ref.peak.toFixed(3)}  ${Object.entries(results).map(([k, r]) => `${k}=${r.sha256.slice(0, 12)}`).join(' ')}`);
   }
 }
+
+// Night 15B: arrangements. Documents made by bckgrnd_create_arrangement (through a real
+// MCP client), rendered by the app's built runtime and engine in a fresh worker (the
+// export worker's path) and by bckgrnd_render_arrangement's own path. Byte-identical.
+const arrangementWorker = `
+const { workerData, parentPort } = require('node:worker_threads');
+const { readFileSync } = require('node:fs');
+const { createHash } = require('node:crypto');
+(async () => {
+  const { bundle, arrangement, settings } = workerData;
+  const rt = await import(bundle.runtime);
+  const { Engine, initSync } = await import(bundle.engineJs);
+  initSync({ module: readFileSync(bundle.wasm) });
+  const lib = JSON.parse(readFileSync(bundle.library + '/' + arrangement.track + '.json', 'utf8'));
+  const snapshot = await rt.snapshotOf(rt.projectFromTrack(lib.track), lib.track, 'parity', 1);
+  const r = await rt.renderArrangement(Engine, { snapshot, source: lib.track, fillStyles: lib.fillStyles, beatFills: lib.beatFillStyles, arrangement }, settings);
+  const h = createHash('sha256').update(r.header);
+  for (const c of r.chunks) h.update(c);
+  parentPort.postMessage({ sha256: h.digest('hex'), frames: r.frames, peak: r.peak });
+})().catch((e) => parentPort.postMessage({ error: e.message }));`;
+function renderArrangementIn(name, arrangement, settings) {
+  const b = bundles[name];
+  const bundle = { runtime: pathToFileURL(b.runtime).href, engineJs: pathToFileURL(join(b.engine, 'bckgrnd_msc_engine.js')).href, wasm: join(b.engine, 'bckgrnd_msc_engine_bg.wasm'), library: b.library };
+  return new Promise((ok, fail) => {
+    const w = new Worker(arrangementWorker, { eval: true, workerData: { bundle, arrangement, settings } });
+    w.once('message', (m) => { void w.terminate(); if (m.error) fail(new Error(`${name}: ${m.error}`)); else ok(m); });
+    w.once('error', fail);
+  });
+}
+const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
+const { createServer } = await import(pathToFileURL(join(root, 'dist/server.js')).href);
+const mcpClient = new Client({ name: 'parity', version: '1' });
+{
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await createServer().connect(b);
+  await mcpClient.connect(a);
+}
+const arrangementJobs = [
+  { track: 'warehouse', shape: 'intro', length_bars: 16 },
+  { track: 'glass', shape: 'corporate', length_bars: 40 },
+  { track: 'rain', shape: 'podcast', length_bars: 32 },
+  { track: 'acid', shape: 'peaks', length_bars: 40, seed: 3 },
+];
+for (const job of arrangementJobs) {
+  const path = join(folder, `${job.track}-${job.shape}.arrangement.json`);
+  const made = await mcpClient.callTool({ name: 'bckgrnd_create_arrangement', arguments: { ...job, output_path: path } });
+  if (made.isError) throw new Error(made.content[0].text);
+  const arrangement = JSON.parse(readFileSync(path, 'utf8'));
+  for (const sampleRate of [44100, 48000]) {
+    const settings = { sampleRate, tail: true };
+    const out = join(folder, `${job.track}-${job.shape}-${sampleRate}.wav`);
+    const mcp = await mcpClient.callTool({ name: 'bckgrnd_render_arrangement', arguments: { arrangement_path: path, sample_rate: sampleRate, tail: true, output_path: out } });
+    if (mcp.isError) throw new Error(mcp.content[0].text);
+    const results = { app: await renderArrangementIn('app', arrangement, settings), mcp: { sha256: sha(readFileSync(out)), frames: mcp.structuredContent.frames, peak: mcp.structuredContent.peak } };
+    const ref = results.app;
+    const same = Object.values(results).every((r) => r.sha256 === ref.sha256 && r.frames === ref.frames);
+    if (!same || !(ref.peak > 0.01)) failed++;
+    const item = `arrangement ${job.track} ${job.shape} ${job.length_bars} bars`;
+    rows.push({ item, rate: sampleRate, frames: ref.frames, peak: Number(ref.peak.toFixed(4)), sha256: ref.sha256, identical: same, app: ref.sha256.slice(0, 12), mcp: results.mcp.sha256.slice(0, 12) });
+    console.log(`${same ? 'ok  ' : 'FAIL'}  ${String(sampleRate).padEnd(5)}  ${item.padEnd(46)} ${ref.frames} frames  peak ${ref.peak.toFixed(3)}  app=${ref.sha256.slice(0, 12)} mcp=${results.mcp.sha256.slice(0, 12)}`);
+  }
+}
+await mcpClient.close();
+
 const evidence = { app: { dir: app, commit: manifest.appCommit, buildId: manifest.buildId, engine: manifest.engine['bckgrnd_msc_engine_bg.wasm'] }, mcp: { commit: stamp.commit, buildId: stamp.buildId, engine: stamp.files['engine/bckgrnd_msc_engine_bg.wasm'] }, baseline, settings, rows };
 writeFileSync(join(folder, 'evidence.json'), JSON.stringify(evidence, null, 2));
 console.log(`${failed ? 'FAIL' : 'PASS'}: ${rows.length - failed}/${rows.length} byte-identical (app ${manifest.appCommit.slice(0, 7)} build ${manifest.buildId.slice(0, 8)}, MCP bundle ${stamp.commit.slice(0, 7)} build ${stamp.buildId.slice(0, 8)}${baseline ? `, baseline ${baseline}` : ''}). Evidence: ${folder}`);
