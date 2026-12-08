@@ -5,12 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadProject, renderSavedProject, supportedProjectVersion, verifyProjectBundle } from '../src/projects.js';
-import { migrateProject, projectFromTrack, type TrackSummary } from '../vendor/shared/runtime.js';
+import { migrateProject, originalHarmony, projectFromTrack, withHarmony, type TrackSummary } from '../vendor/shared/runtime.js';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const v3 = here('./fixtures/project-v3.bckgrnd.json');
 const v4 = here('./fixtures/project-v4-crash.bckgrnd.json');
-const v5 = here('./fixtures/project-v5.bckgrnd.json');
+const v5 = here('./fixtures/project-v5-harmony.bckgrnd.json');
+const v6 = here('./fixtures/project-v6.bckgrnd.json');
 const contract = here('../vendor/fixtures/contract/');
 const library = JSON.parse(readFileSync(here('../vendor/library/index.json'), 'utf8')) as { tracks: TrackSummary[] };
 const temp = mkdtempSync(join(tmpdir(), 'bckgrnd versions '));
@@ -20,7 +21,7 @@ afterAll(() => rmSync(temp, { recursive: true, force: true }));
 describe('project versions', () => {
   it('takes the supported version from the vendored contract, and the bundle and runtime agree', () => {
     const current = supportedProjectVersion();
-    expect(current).toBe(4);
+    expect(current).toBe(5);
     expect(verifyProjectBundle().projectVersion).toBe(current);
     expect(projectFromTrack(library.tracks[0]!).version).toBe(current);
   });
@@ -38,17 +39,18 @@ describe('project versions', () => {
     }
   });
 
-  it('reads a stored v3 snapshot as v4 with every crash off and leaves the file alone', async () => {
+  it('reads a stored v3 snapshot as v5 with every crash off and leaves the file alone', async () => {
     const bytes = readFileSync(v3, 'utf8');
     const loaded = await loadProject(v3);
-    expect(loaded.identity).toMatchObject({ schema_version: 4, stored_schema_version: 3, project_revision: 7, warnings: [] });
+    expect(loaded.identity).toMatchObject({ schema_version: 5, stored_schema_version: 3, project_revision: 7, warnings: [] });
     expect(loaded.snapshot.project.scenes.slots.map((s) => s.crash)).toEqual([false, false, false, false]);
     expect(readFileSync(v3, 'utf8')).toBe(bytes);
   });
 
-  it('reads a v4 snapshot and keeps the crash it states', async () => {
+  it('reads a v4 snapshot as v5 and keeps the crash it states', async () => {
     const loaded = await loadProject(v4);
-    expect(loaded.identity).toMatchObject({ schema_version: 4, stored_schema_version: 4, project_revision: 8 });
+    expect(loaded.identity).toMatchObject({ schema_version: 5, stored_schema_version: 4, project_revision: 8 });
+    expect(loaded.snapshot.project.harmony).toBeUndefined();
     expect(loaded.snapshot.project.scenes.slots.map((s) => s.crash)).toEqual([false, false, false, true]);
   });
 
@@ -65,13 +67,47 @@ describe('project versions', () => {
     expect(wav.equals(readFileSync(c))).toBe(true);
   });
 
-  it('refuses a v5 snapshot and a bare v5 project by name, before rendering', async () => {
-    const message = `Project version 5 is newer than this app understands (${supportedProjectVersion()})`;
-    await expect(loadProject(v5)).rejects.toThrow(message);
-    const bare = join(temp, 'bare-v5.json');
-    writeFileSync(bare, JSON.stringify(JSON.parse(readFileSync(v5, 'utf8')).project));
+  it('refuses a v6 snapshot and a bare v6 project by name, before rendering', async () => {
+    const message = `Project version 6 is newer than this app understands (${supportedProjectVersion()})`;
+    await expect(loadProject(v6)).rejects.toThrow(message);
+    const bare = join(temp, 'bare-v6.json');
+    writeFileSync(bare, JSON.stringify(JSON.parse(readFileSync(v6, 'utf8')).project));
     await expect(loadProject(bare)).rejects.toThrow(message);
   });
+
+  // Night 16: a v5 project carries the song's harmony, and the moved lanes with it.
+  it('reads a v5 snapshot with its harmony and keeps every moved lane', async () => {
+    const file = JSON.parse(readFileSync(v5, 'utf8'));
+    const loaded = await loadProject(v5);
+    expect(loaded.identity).toMatchObject({ schema_version: 5, stored_schema_version: 5, project_revision: 9, warnings: [] });
+    expect(loaded.snapshot.project.harmony).toEqual({ key: 2, scale: 'minor', bars: 4, chords: [1, 4, 6, 5] });
+    expect(isDeepStrictEqual(JSON.parse(JSON.stringify(loaded.snapshot.project)), file.project)).toBe(true);
+  });
+
+  it('makes the same v5 project the app makes: withHarmony in the shared runtime', async () => {
+    const file = JSON.parse(readFileSync(v5, 'utf8'));
+    const track = library.tracks.find((t) => t.id === 'warehouse')!;
+    const source = JSON.parse(readFileSync(here('../vendor/library/warehouse.json'), 'utf8')).track;
+    const made = withHarmony({ ...projectFromTrack(track), name: file.project.name }, source, file.project.harmony);
+    expect(isDeepStrictEqual(JSON.parse(JSON.stringify(made)), file.project)).toBe(true);
+    // Back to the track's own harmony: no record and no lane overrides, exactly the factory project.
+    const back = withHarmony(made, source, originalHarmony('warehouse')!);
+    expect(back.harmony).toBeUndefined();
+    expect(back.patterns).toEqual({});
+  });
+
+  it('renders a re-harmonised project deterministically, and differently from the original', async () => {
+    // Bar 10 or so, where the bass and the pads play.
+    const at = { ...settings, startSeconds: 20 };
+    const a = join(temp, 'harmony-a.wav'), b = join(temp, 'harmony-b.wav'), c = join(temp, 'original.wav');
+    await renderSavedProject(await loadProject(v5), at, a);
+    await renderSavedProject(await loadProject(v5), at, b);
+    const original = await loadProject(v5);
+    original.snapshot.project = withHarmony(original.snapshot.project, JSON.parse(readFileSync(here('../vendor/library/warehouse.json'), 'utf8')).track, null);
+    await renderSavedProject(original, at, c);
+    expect(readFileSync(a).equals(readFileSync(b))).toBe(true);
+    expect(readFileSync(a).equals(readFileSync(c))).toBe(false);
+  }, 60_000);
 
   it('refuses a v4 scene missing crash and a v3 scene carrying one', async () => {
     const missing = JSON.parse(readFileSync(v4, 'utf8')); delete missing.project.scenes.slots[1].crash;

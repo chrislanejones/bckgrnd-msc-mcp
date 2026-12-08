@@ -1,5 +1,17 @@
 # Change Summary
 
+## Unreleased: Night 16 (12-08-2026)
+
+- Contracts, fixtures and shared runtime from bckgrnd-msc `3f58721` (Night 16, on PR #24).
+  Engine and library bytes unchanged (engine `f52ef12c…`).
+- Project format v5: an optional `harmony` (key, scale, 4 or 8 bars, chords) and the
+  origin kinds `harmony` and `melody`. v1–v4 files open as before (v4 → v5 changes only
+  the version), v6 and newer are refused by name. No new tool: the existing project
+  tools read, validate and render v5 files, and the runtime exports `withHarmony`,
+  `generateMelody` and the harmony helpers.
+- The future-version fixture is now `project-v6.bckgrnd.json`. A real v5 fixture,
+  `project-v5-harmony.bckgrnd.json`, joins `verify-parity`.
+
 ## Unreleased: Night 15B (12-07-2026)
 
 - Engine, library, contracts and shared runtime from bckgrnd-msc `159bacd` (main + PR #22

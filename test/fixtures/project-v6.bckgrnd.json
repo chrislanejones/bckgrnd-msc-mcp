@@ -1,7 +1,7 @@
 {
   "format": "bckgrnd-msc/snapshot",
   "version": 1,
-  "id": "night9-v5-future",
+  "id": "night16-v6-future",
   "revision": 8,
   "savedAt": "2026-11-24T00:00:00.000Z",
   "renderer": "project-renderer-1",
@@ -11,7 +11,7 @@
   },
   "project": {
     "format": "bckgrnd-msc/project",
-    "version": 5,
+    "version": 6,
     "name": "Night 9 v4, crash on Drop",
     "trackId": "warehouse",
     "params": {

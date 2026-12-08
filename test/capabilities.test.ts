@@ -52,8 +52,8 @@ describe('bckgrnd_check_setup capabilities', () => {
       stem_count: 8,
     });
     expect(setup.track_count).toBe(20);
-    expect(setup.project_version).toBe(4);
-    expect(setup.readable_project_versions).toEqual([1, 2, 3, 4]);
+    expect(setup.project_version).toBe(5);
+    expect(setup.readable_project_versions).toEqual([1, 2, 3, 4, 5]);
     expect(setup.sections).toEqual({ EDM: 6, 'Hip-hop': 2, Lofi: 6, Breaks: 6 });
   });
 
