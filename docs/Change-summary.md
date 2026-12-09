@@ -1,5 +1,20 @@
 # Change Summary
 
+## v1.0.0-rc.1: 12-09-2026 (release candidate, not published)
+
+Everything under "Unreleased" below, and 0.4.0-rc.2, gathered for 1.0. Pairs with the
+bckgrnd-msc 1.0 candidate. Not on npm; publishing waits on the owner's approval and
+the release gates in [the 1.0 record](Release-1.0.md).
+
+- Engine, library, contracts and shared runtime from bckgrnd-msc `08329d3` (Night 19),
+  built with the pinned engine toolchain (Rust 1.98.1, wasm-pack 0.15.0, wasm-opt 132).
+- Arrangements play a scene slot's own pattern lanes, as the app does (12-09-2026).
+- Duplicating in a long arrangement checks each place with an index (12-09-2026).
+- The companion skill tells agents to validate and render a project's arrangement with
+  the same `project_path` it was composed from, and to report `slots_from`.
+- Docs: the tools table, `bckgrnd_check_setup` values and the install guide describe
+  1.0.0-rc.1 (project v5, fifteen tools, arrangement capabilities on).
+
 ## Unreleased: Night 16 (12-08-2026)
 
 - Contracts, fixtures and shared runtime from bckgrnd-msc `3f58721` (Night 16, on PR #24).
