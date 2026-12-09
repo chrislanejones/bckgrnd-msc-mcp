@@ -1,30 +1,34 @@
 /**
  * The arrangement rendered offline to a WAV (Night 14, docs/NIGHT14_SPEC.md).
  *
- * No second scheduler: the arrangement is compiled by the same compiler live Play uses
- * (`compileArrangement`, frontend/lib/arrangement-player.ts) in end mode `tail`, loaded
- * into a fresh engine with the project applied as the single-track export applies it
- * (`applyProject`), and played by the engine's own player (`engine-core/src/arrangement.rs`)
- * inside `process()`. This file only feeds `process()` blocks and writes what comes out.
+ * No second scheduler: the arrangement is compiled by the compiler live Play uses
+ * (`compileArrangement`, frontend/lib/arrangement-playback.ts), loaded into a fresh
+ * engine with the project applied as the mix export applies it (`applyProject`), its
+ * start set as live Play sets it, and played by the engine's own cue player
+ * (`engine-core/src/arrange.rs`) inside `process()`. This file only feeds `process()`
+ * blocks and writes what comes out.
  *
  * | Rule | What the render does |
  * |---|---|
- * | Start | A fresh engine: the project's track (with the library's fill styles and beat fills, as live), mix and lanes; the noise stream reset; `arrangement_play` from bar 1, song step 0 |
+ * | Start | A fresh engine: the project's track (with the library's fill styles and beat fills, as live), mix and lanes; then the arrangement's start (tempo, swing, loop, Beat Repeat division, mix) as live Play sets it; the noise stream reset; `arrangement_play` from song step 0 |
  * | Music | Every frame until the end onset (the downbeat after the last bar), cut on the engine's own sample of it (`arrangement_end_offset`) |
- * | End | End of score inside the engine: no new notes, notes released, effect tails kept |
+ * | End | The engine's end of score: no new notes, notes released, effect tails kept |
  * | Tail | With "Include effect tail", exactly 2 s more; without, none |
  * | Fade | The last 20 ms of the file, a raised cosine, so it never ends on a click |
  * | Length | `musicFrames + tailFrames`, exactly; `musicFrames` within a sample per step of `steps × 15 / BPM × rate` |
- * | Format | WAV, 16-bit PCM, stereo, 44.1 or 48 kHz (the formats the export already writes) |
+ * | Format | WAV, 16-bit PCM, stereo, 44.1 or 48 kHz (the formats the mix export writes) |
  * | Memory | Constant: the file comes out in 64 Ki-frame chunks; nothing grows with its length but the chunks the caller keeps |
  * | Limit | 30 minutes of music |
+ *
+ * Scenes play as the project's slots have them, without their pattern changes, exactly
+ * as live arrangement playback plays them (docs/ARRANGEMENT_PLAYBACK.md).
  *
  * Pure: no DOM, no files. The browser runs it in the export worker; the MCP can run it
  * on the shared runtime.
  */
 import { type Arrangement } from './arrangement.js';
-import { type CompiledArrangement, type PlaybackContext } from './arrangement-player.js';
-import { type Project } from './contract.js';
+import { type CompiledArrangement, type PlaybackContext, type PlaybackStart } from './arrangement-playback.js';
+import type { Project } from './contract.js';
 import { type RenderEngine } from './project-renderer.js';
 import { type Snapshot } from './snapshot.js';
 import type { Fill, TrackArrangement } from './types.js';
@@ -47,19 +51,20 @@ export type ArrangementRenderSettings = {
     tail: boolean;
 };
 export declare const DEFAULT_ARRANGEMENT_RENDER: ArrangementRenderSettings;
-/** The engine calls the render makes beyond the single-track export's. */
+/** The engine calls the render makes beyond the mix export's. */
 export interface ArrangementEngine extends RenderEngine {
-    arrangement_load(header: Float64Array, cues: Float64Array, vectors: Float32Array): number;
-    arrangement_lanes(index: number, data: Float32Array): boolean;
-    arrangement_play(loop: boolean): number;
-    arrangement_active(): boolean;
+    set_loop(bars: number): void;
+    set_repeat_division(division: number): void;
+    arrangement_load(cues: Float32Array, scenes: Float32Array, lengthSteps: number): number;
+    arrangement_play(): boolean;
+    arrangement_playing(): boolean;
     arrangement_end_offset(): number;
     reset_noise(): void;
     take_events_into?(out: Float64Array): number;
 }
 export type ArrangementRenderInput = {
     snapshot: Snapshot;
-    /** The project's source track, as the single-track export takes it. */
+    /** The project's source track, as the mix export takes it. */
     source: TrackArrangement;
     /** The library's fill styles and beat fills for the track (sent to the engine as live). */
     fillStyles?: readonly Fill[];
@@ -68,11 +73,16 @@ export type ArrangementRenderInput = {
 };
 /**
  * The compile context for a saved project, as live Play builds it from the instrument:
- * the project's four scenes with their lanes (a `{factory: true}` lane is the source
- * track's own), its fills, its mix and swing for an arrangement with no `initial`, and
- * the track's stem defaults. End mode `tail`.
+ * the project's mix as the live mix, its four scene slots, and the fills the engine's
+ * track will have.
  */
 export declare function renderContext(project: Project, source: TrackArrangement, fillStyles?: readonly Fill[], beatFills?: readonly Fill[]): PlaybackContext;
+/**
+ * The project as the arrangement starts it: its mix, tempo and swing replaced by the
+ * start's, as live Play sends them before step 0. The master level stays the
+ * project's (live Play doesn't touch it either).
+ */
+export declare function startProject(project: Project, start: PlaybackStart): Project;
 export type ArrangementEstimate = {
     lengthBars: number;
     lengthSteps: number;
@@ -133,7 +143,7 @@ export type ArrangementRenderResult = {
 /** Compile `input.arrangement` for an offline render, or say why it can't be. */
 export declare function compileForRender(input: ArrangementRenderInput): {
     ok: true;
-    program: CompiledArrangement;
+    compiled: CompiledArrangement;
 } | {
     ok: false;
     reason: string;

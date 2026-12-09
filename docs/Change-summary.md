@@ -1,5 +1,15 @@
 # Change Summary
 
+## Unreleased: Night 15B (12-07-2026)
+
+- Engine, library, contracts and shared runtime from bckgrnd-msc `159bacd` (main + PR #22
+  + Night 15B), replacing PR #19's `860011d`. Project audio unchanged (48/48).
+- Five arrangement tools: `bckgrnd_create_arrangement`, `bckgrnd_validate_arrangement`,
+  `bckgrnd_inspect_arrangement`, `bckgrnd_edit_arrangement`,
+  `bckgrnd_render_arrangement` ([Arrangement tools](Arrangement-Tools.md)).
+  `capabilities.arrangement_rendering` and `arrangement_editing` are now true.
+- The companion skill has an arrangement workflow.
+
 ## v0.4.0-rc.2: 11-25-2026 (release candidate, not published)
 
 Everything below "Unreleased" plus Night 6, gathered for 0.4.0. Not on npm; the

@@ -60,14 +60,14 @@ describe('bckgrnd_check_setup capabilities', () => {
   it('lists exactly the tools the server registers', async () => {
     const { tools } = await client.listTools();
     expect([...setup.tools].sort()).toEqual(tools.map((t) => t.name).sort());
-    expect(setup.tools).toHaveLength(10);
+    expect(setup.tools).toHaveLength(15);
   });
 
   it('reports only what a registered tool provides', () => {
     expect(setup.capabilities).toEqual({
       project_rendering: true, project_editing: false, beat_mapping: true, timeline_rendering: false,
       individual_stem_volume: false, scheduled_scene_launches: false, fill_style_rendering: false,
-      arrangement_rendering: false, arrangement_editing: false,
+      arrangement_rendering: true, arrangement_editing: true,
     });
     expect(text).toContain('Not supported yet: project_editing');
   });

@@ -2,6 +2,23 @@
 
 Adjacent problems and ideas found during other work. Not scheduled.
 
+## Found 12-07-2026 (Night 15B, arrangement tools)
+
+- **Composition is template-only.** Four shapes and a keyword brief. A brief that asks
+  for something the shapes can't say ("drop at 0:42") gets the nearest shape; the agent
+  then has to edit. A `markers` argument (seconds → a scene change on the nearest bar)
+  would cover it. (tools)
+- **Lengths are whole bars.** A 30 s brief at 126 BPM gives 30.476 s. A caller that
+  needs an exact duration trims in `bckgrnd_mix_under_voice` or picks a track whose bar
+  fits. Partial-bar arrangements would be a contract change in the app. (tools)
+- **`bckgrnd_mix_under_voice` can't take an arrangement yet.** Render it, then pass the
+  WAV as `music_path`; the music doesn't lengthen to the voice. A direct `arrangement_path`
+  argument is the next step. (tools)
+- **Arrangement tools aren't hosted.** They write files; a hosted variant would return
+  the document inline and the WAV as MP3 like `bckgrnd_render_track`. (hosted)
+- **Renders run ~15× real time** (the 5-minute podcast in about 20 s). Fine for 30
+  minutes, but it holds the worker; no queue limit is applied beyond MCP's own. (perf)
+
 ## Found 11-01-2026 (beat map work)
 
 - **Evolving arrangement phrases drift off the bar lines.** `src/render.ts`

@@ -1,6 +1,6 @@
 # Tools
 
-Ten local tools. The hosted server exposes five of them (list, render, mix, preview
+Fifteen local tools. The hosted server exposes five of them (list, render, mix, preview
 and beat map) with upload/audio schemas instead of paths; see [Vercel hosting](Vercel.md).
 
 | Tool | Local | Hosted | Since |
@@ -15,6 +15,11 @@ and beat map) with upload/audio schemas instead of paths; see [Vercel hosting](V
 | `bckgrnd_beat_map` | yes | yes | 0.4.0 |
 | `bckgrnd_validate_project` | yes | no | 0.4.0 |
 | `bckgrnd_render_project` | yes | no | 0.4.0 |
+| `bckgrnd_create_arrangement` | yes | no | Night 15B |
+| `bckgrnd_validate_arrangement` | yes | no | Night 15B |
+| `bckgrnd_inspect_arrangement` | yes | no | Night 15B |
+| `bckgrnd_edit_arrangement` | yes | no | Night 15B |
+| `bckgrnd_render_arrangement` | yes | no | Night 15B |
 
 All paths are absolute. The server is started from a folder nobody
 picked, so a relative path would land somewhere surprising, and it refuses them
@@ -281,3 +286,68 @@ remain independent. Output reports the project identity alongside mix measuremen
 `.original`, and creates a musical project sidecar. The preset's voice settings
 remain untouched. Evolving arrangement settings are retained in the original and
 reported as unconverted. Existing stock-track calls keep their prior behavior.
+
+## Arrangement tools (Night 15B)
+
+A working arrangement is the app's `bckgrnd-msc/arrangement` v1 document. Every rule is
+the app's own, from the vendored runtime; see [Arrangement tools](Arrangement-Tools.md)
+for how and why. `arrangement` (inline object) and `arrangement_path` (absolute path) are
+interchangeable and exactly one is required; a performance take v2 file is converted as
+the app's Open converts it. The session (`track` or `project_path`) decides whose scene
+slots and mix play; the default is the arrangement's own track with its factory scenes.
+
+### `bckgrnd_create_arrangement`
+
+| Argument | Type | Default | What it does |
+|---|---|---|---|
+| `track` / `project_path` | string | one required | The track (factory scenes) or saved project (its slots and mix) |
+| `length_seconds` / `length_bars` | number | one required | Rounded to whole bars at the session's BPM; up to 30 minutes |
+| `brief` | string | none | Words that pick the shape when `shape` is absent |
+| `shape` | `intro`, `corporate`, `podcast`, `peaks` | from the brief, else `corporate` | The energy shape |
+| `ending` | `smooth`, `none` | `smooth` | Fall back to Sparse for the last bars, or play the last section to the end |
+| `seed` | integer | 1 | Varies fill styles and Rise fills; same seed, same events |
+| `output_path`, `overwrite` | string, boolean | new file, false | Where the `.json` goes |
+
+Returns `{ path, arrangement, shape, seed, length_bars, bpm, music_seconds, sections, events, timeline, notes, slots_from }`.
+
+### `bckgrnd_validate_arrangement`
+
+Read-only. Returns `{ valid, readable, reason?, conflicts: [{ ids, message }], compile: { ok, reason?, notes }, render_refusal, notes, slots_from, track, bpm, length_bars, events }`.
+An unreadable document (not JSON, a project file, another version, not the format) is
+`readable: false` with the app's reason, not a tool error.
+
+### `bckgrnd_inspect_arrangement`
+
+Read-only. Returns `{ track, bpm, length_bars, music_seconds, events: [{ id, kind, step, position, seconds, label, detail }], timeline: [{ slot, from, step, seconds, bars, via, id }], estimate: { wav_bytes, … }, conflicts, notes, source, created_at, has_start_state }`.
+
+### `bckgrnd_edit_arrangement`
+
+| Argument | Type | Default | What it does |
+|---|---|---|---|
+| `operations` | array, 1–500 | required | Applied in order; the first refusal refuses all |
+| `snap` | `bar`, `beat`, `sixteenth` | `sixteenth` | The editor's snap; each kind's own grid still applies |
+| `output_path`, `overwrite` | string, boolean | new file, false | In place only with `overwrite: true` |
+
+Positions are `{ bar, beat?, sixteenth? }` (1-based) or `{ step }` (sixteenths from 0).
+
+| Operation | Fields |
+|---|---|
+| `insert` | `kind` (`scene`, `fill`, `rise`, `repeat`), `at`; scene: `slot`, `crash`; fill: `style`, `fill_length`, `into`, `crash`; rise: `slot`, `bars`, `with_fill`, `crash`; repeat: `division`, `repeat_steps` |
+| `move` | `id`, `at` |
+| `remove`, `duplicate` | `id` |
+| `update` | `id`, `set`: any of `at`, `slot`, `crash`, `style`, `fill_length`, `repeat_steps`, `into` (null makes a plain fill), `bars`, `with_fill`, `division` |
+| `set_length` | `bars` (1–1024; not shorter than an event's end or landing) |
+
+Returns `{ path, arrangement, applied: [{ op, id? }], events, timeline, conflicts }`.
+
+### `bckgrnd_render_arrangement`
+
+| Argument | Type | Default | What it does |
+|---|---|---|---|
+| `sample_rate` | 44100 or 48000 | 48000 | The WAV's rate |
+| `tail` | boolean | true | Exactly 2 s of effect tail after the music |
+| `output_path`, `overwrite` | string, boolean | new file, false | Where the `.wav` goes |
+
+Returns `{ path, sha256, frames, music_frames, tail_frames, sample_rate, seconds, music_seconds, nominal_music_seconds, bytes, length_bars, bpm, format, peak, peak_dbfs, rms, renderer, slots_from, notes, render_ms, app_commit, build_id, warnings }`.
+Reports progress; cancellation publishes nothing.
+

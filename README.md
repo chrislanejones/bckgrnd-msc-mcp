@@ -114,6 +114,11 @@ decided, what was turned down, and what would make it the wrong call later.
 | `bckgrnd_presets` | Save, list, retrieve, delete or migrate favorite mix settings with an original backup (local) |
 | `bckgrnd_check_setup` | Check dependencies, output access and the actual music engine, and report versions and supported features (local) |
 | `bckgrnd_beat_map` | The exact time of every beat and bar, read from the engine, for cutting video to the music. Inline, or saved as CSV or JSON |
+| `bckgrnd_create_arrangement` | Compose an arrangement (which scene when, fills, Rises, Beat Repeats) from a brief and a length, deterministically; it opens in the app (local) |
+| `bckgrnd_validate_arrangement` | Check an arrangement as the app's editor and Export would: format, conflicts, whether it compiles for a track or project (local) |
+| `bckgrnd_inspect_arrangement` | Events at bar.beat with seconds, the scene timeline and WAV estimates (local) |
+| `bckgrnd_edit_arrangement` | Insert, move, update, remove, duplicate or resize with the app's editor; all or nothing (local) |
+| `bckgrnd_render_arrangement` | Render an arrangement to WAV, byte-identical to the app's Arrangement export (local) |
 
 Project outputs report measured render time, revision, build identity, duration, format, peak and RMS. Performance depends on the host and composition.
 

@@ -26,6 +26,22 @@ but the package has shipped them since Night 6, so a resync that deletes them is
 a packaging change to catch in review. An app worktree works as well as the main
 checkout: pass its path instead of `../bckgrnd-msc`.
 
+### The Night 15B sync (12-07-2026)
+
+| | Value |
+|---|---|
+| App commit | `159bacd` on `claude/busy-brown-c1zyyb`: main `ab4c281` + PR #22 (Mobile Night 4) merged, + the Night 15B runtime exports |
+| Replaces | `860011d` (PR #19's superseded player) |
+| Build id | `9ffa57bd…` |
+| Engine wasm sha256 | `f52ef12c370b0f739f2066cf60b9321419d27d9afbe703069155658b984210eb` (rustc 1.97.0, wasm-pack 0.15.1, wasm-opt 132) |
+| Arrangement API | main's player: `arrangement_playing`, `arrangement_step`; PR #19's `_active`, `_lanes`, `_pass`, `_position`, `_set_loop`, `_stop` are gone (nothing here called them) |
+| Contracts, fixtures | byte-identical to the `860011d` sync |
+| Parity | **48/48** byte-identical, app vs MCP vs the previous bundle; **56/56** with the arrangement renders added on Night 15B |
+
+The app's later commits on that branch (a UI refactor, docs) don't touch the runtime,
+engine, library or contracts, so `159bacd` stays the source stamp until the next change
+to those.
+
 ### The 0.4.0-rc.2 sync (11-25-2026)
 
 | | Value |

@@ -1,3 +1,30 @@
+# Session log: Night 15B, the arrangement tools (12-07-2026)
+
+Branch `claude/busy-brown-c1zyyb` (this repo and bckgrnd-msc). Not published.
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Resync from the app's integration candidate `159bacd` (main + PR #22 + Night 15B exports), not from PR #19 | The vendored engine was PR #19's superseded player; main's player has a different arrangement API |
+| Export `ArrangementEditor` and helpers from the app's `shared.ts`, and add Rise/repeat inserts to it there | ADR-035: one implementation. Copying the editor's rules here was the alternative the app's Night 15 spec rules out |
+| Deterministic templates in `src/compose.ts`, inserted through the editor | A template can't write a conflict; same seed, same events |
+| A worker that streams chunks to the file, header last | Flat memory up to the 30-minute limit |
+| Arrangement tools local only | They read and write files; the hosted server stays at five tools |
+
+## Gates
+
+| Gate | Result |
+|---|---|
+| resync (sync, stamp, typecheck, lint, test, parity, package) | pass |
+| typecheck, lint | pass |
+| vitest | **102/102** (15 new) |
+| verify-parity | **56/56** byte-identical (48 projects + 8 arrangement renders) |
+| verify-app-roundtrip (30 s intro, 3 min corporate, 5 min podcast in the real app, Chromium) | **pass**: opened unchanged, edited, undone; app export byte-identical |
+| test:package (packed install, stdio client, fifteen tools, arrangement create/validate/edit/render) | pass |
+| Claude Code / Codex client on the installed archive | **not run** (no interactive client in this cloud session; the stdio client in test:package is the protocol check) |
+| Listening | **not done** |
+
 # Session log: Night 1, MCP synchronization and release readiness (11-25-2026)
 
 Branch `night1/mcp-release-integration`, worktree `~/ai-repo/bckgrnd-mcp-night1`.
