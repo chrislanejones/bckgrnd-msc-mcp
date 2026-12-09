@@ -2179,6 +2179,56 @@ function added(before, next) {
   const had = new Set(validate(before).map(conflictKey));
   return validate(next).filter((c) => !had.has(conflictKey(c)));
 }
+function overlapIndex(spans) {
+  const sorted = [...spans].sort((x, y) => x[0] - y[0]);
+  const starts = sorted.map((x) => x[0]);
+  const reach = [];
+  let far = -Infinity;
+  for (const [, end] of sorted) reach.push(far = Math.max(far, end));
+  return (s, e) => {
+    const k = firstAtOrAfter(starts, e);
+    return k > 0 && reach[k - 1] > s;
+  };
+}
+function firstAtOrAfter(xs, v) {
+  let lo = 0;
+  let hi = xs.length;
+  while (lo < hi) {
+    const mid = lo + hi >>> 1;
+    if (xs[mid] < v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+function clashTester(a) {
+  const end = a.lengthBars * STEPS_PER_BAR2;
+  const changes = sceneChanges(a).map((c) => c.at);
+  const changeSet = new Set(changes);
+  const riseSpans = overlapIndex(a.events.filter((e) => e.kind === "rise").map(spanOf));
+  const fillSpans = overlapIndex(a.events.flatMap((e) => {
+    const span = fillSpanOf(e);
+    return span ? [span] : [];
+  }));
+  const repeatSpans = overlapIndex(a.events.filter((e) => e.kind === "repeat").map(spanOf));
+  return (x) => {
+    if (!onGrid(x) || x.at >= end) return true;
+    const [from, to] = spanOf(x);
+    if (x.kind !== "scene" && to > end) return true;
+    const landing = landingOf(x);
+    if (landing !== null) {
+      if (x.kind !== "scene" && landing >= end) return true;
+      if (changeSet.has(landing) || riseSpans(landing, landing + 1)) return true;
+    }
+    if (x.kind === "rise") {
+      if (riseSpans(from, to)) return true;
+      const k = firstAtOrAfter(changes, x.at);
+      if (k < changes.length && changes[k] < landing) return true;
+    }
+    const fill = fillSpanOf(x);
+    if (fill && fillSpans(fill[0], fill[1])) return true;
+    return x.kind === "repeat" && repeatSpans(from, to);
+  };
+}
 var sortEvents = (events) => [...events].sort((x, y) => x.at - y.at || KIND_ORDER[x.kind] - KIND_ORDER[y.kind] || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
 function emptyArrangement(track, bpm, opts = {}) {
   return {
@@ -2536,9 +2586,10 @@ var ArrangementEditor = class {
     const g = effectiveGrid(e, this.snap);
     const end = doc.lengthBars * STEPS_PER_BAR2;
     const copyId = this.newId();
+    const clashes = clashTester(doc);
     for (let at = e.at + g.step; at < end; at += g.step) {
-      const next = { ...doc, events: sortEvents([...doc.events, { ...e, id: copyId, at }]) };
-      if (added(doc, next).length === 0) return this.commit(next, copyId, "");
+      const copy = { ...e, id: copyId, at };
+      if (!clashes(copy)) return this.commit({ ...doc, events: sortEvents([...doc.events, copy]) }, copyId, "");
     }
     return { ok: false, reason: `No free place after the ${eventName(e)} before the end.` };
   }

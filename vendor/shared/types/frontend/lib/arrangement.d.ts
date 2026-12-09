@@ -173,6 +173,15 @@ export declare function describeArrangementEvent(e: ArrangementEvent): {
  * refuses an edit that adds one; an opened file keeps its conflicts, listed.
  */
 export declare function validate(a: Arrangement): Conflict[];
+/**
+ * Whether `x`, added to `a` under a new id, would add a conflict: exactly the conflicts
+ * `validate` finds that involve `x` (its grid and the end, a scene change on its step, a
+ * change inside a Rise, overlapping Rises, fills or repeats), with `a`'s indexed once.
+ * `duplicate` asks it at every place it tries, instead of validating the whole document
+ * twice a place (billions of pairs in a long arrangement of short events). `commit`
+ * still validates the result.
+ */
+export declare function clashTester(a: Arrangement): (x: ArrangementEvent) => boolean;
 /** An empty arrangement for a track. */
 export declare function emptyArrangement(track: string, bpm: number, opts?: {
     lengthBars?: number;
