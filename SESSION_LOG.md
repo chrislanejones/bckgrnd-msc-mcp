@@ -1,3 +1,30 @@
+# Session log: Night 19, the 1.0 release candidate (12-09-2026)
+
+Branch `claude/intelligent-babbage-3cl0xt`, from `main` `ea4f95c`. The app branch of the
+same name holds the app's candidate (`08329d3`). Record: [docs/Release-1.0.md](docs/Release-1.0.md).
+Not published, not tagged.
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Version `1.0.0-rc.1` (from `0.4.0-rc.2`, never published) | Pairs with the app's 1.0 candidate; the owner can renumber |
+| Sync from app `08329d3` | The engine is rebuilt with Night 18's pinned toolchain; bytes change, audio doesn't (parity against the previous bundle) |
+| The skill names `project_path` for validate and render | The arrangement file doesn't record its project; without it they use the factory scenes (the last parked CodeRabbit item) |
+| Docs describe 1.0.0-rc.1 | The tools table and `check_setup` values still said project v4, ten tools, arrangements off |
+
+## Gates
+
+| Gate | Result |
+|---|---|
+| resync `--expect-commit 08329d3` | pass; `SOURCE.json` clean, build `404d8746…` |
+| typecheck, lint | pass |
+| vitest | **105/105** |
+| verify-parity (baseline `.vendor-previous`) | **58/58** byte-identical |
+| test:package | pass (fifteen tools) |
+| Claude Code client, packed archive | **pass**: create → validate → inspect → edit → render ×2 (identical) → render a v3 project |
+| Listening | **not done** |
+
 # Session log: Night 16, project v5 and the song's harmony (12-08-2026)
 
 Branch `claude/modest-planck-s94dej`, stacked on `claude/busy-brown-c1zyyb` (PR #6). The app
