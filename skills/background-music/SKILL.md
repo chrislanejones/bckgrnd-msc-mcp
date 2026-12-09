@@ -179,6 +179,12 @@ true:
 4. `bckgrnd_render_arrangement` for the WAV, or give them the `.json`: it opens
    in the app's arrangement drawer (Open) on the web, desktop or phone.
 
+If you created it from a `project_path`, pass that same `project_path` to
+`bckgrnd_validate_arrangement` and `bckgrnd_render_arrangement`. The
+arrangement file does not record it: without it they use the track's factory
+scenes and mix, not the project's scene slots and their patterns. Check
+`slots_from` in the result and tell the user which scenes played.
+
 Under speech, prefer `podcast` (no fills) and still mix with
 `bckgrnd_mix_under_voice` from the rendered WAV as `music_path`.
 
