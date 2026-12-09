@@ -7,6 +7,7 @@ export const engine_active_fill: (a: number) => number;
 export const engine_arrangement_end_offset: (a: number) => number;
 export const engine_arrangement_length: (a: number) => number;
 export const engine_arrangement_load: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+export const engine_arrangement_load_lanes: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
 export const engine_arrangement_play: (a: number) => number;
 export const engine_arrangement_playing: (a: number) => number;
 export const engine_arrangement_step: (a: number) => number;

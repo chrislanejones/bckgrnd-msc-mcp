@@ -478,6 +478,7 @@ function resolvedArrangement(source, patterns) {
   }
   return out;
 }
+var isFactoryRef = (p) => "factory" in p;
 var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var isNum = (v) => typeof v === "number" && Number.isFinite(v);
 var ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -2770,6 +2771,28 @@ function playbackStart(a, live, notes) {
   };
 }
 var stepsToSeconds = (steps2, bpm) => steps2 * 60 / bpm / 4;
+function slotLanes(slots, landed, track) {
+  const payloads = SCENE_SLOTS2.map((s, i) => {
+    const set = slots[i]?.patterns ?? {};
+    const ids = Object.keys(set);
+    if (!landed.has(s) || ids.length === 0) return null;
+    return compileLanes(ids.map((l) => {
+      const v = set[l];
+      return isFactoryRef(v) ? factoryPattern(track, l) : v;
+    }));
+  });
+  if (payloads.every((p) => p === null)) return new Float32Array(0);
+  const out = new Float32Array(payloads.reduce((n, p) => n + 1 + (p?.length ?? 0), 0));
+  let k = 0;
+  for (const p of payloads) {
+    out[k++] = p?.length ?? 0;
+    if (p) {
+      out.set(p, k);
+      k += p.length;
+    }
+  }
+  return out;
+}
 function compileArrangement(a, ctx) {
   if (a.track !== ctx.trackId) return { ok: false, reason: `This arrangement is for ${a.track}: load that track to play it.` };
   const conflicts = validate(a);
@@ -2827,13 +2850,22 @@ function compileArrangement(a, ctx) {
   }
   const scenes = new Float32Array(SCENE_SLOTS2.length * SCENE_VECTOR_LENGTH);
   ctx.scenes.forEach((s, i) => scenes.set(sceneVector(s), i * SCENE_VECTOR_LENGTH));
-  if (a.events.some((e) => e.kind === "scene" || e.kind === "rise" || e.kind === "fill" && e.into)) {
-    notes.push("Scenes play as this session's slots have them now, without their pattern changes.");
+  const landed = /* @__PURE__ */ new Set();
+  for (const e of a.events) {
+    if (e.kind === "scene" || e.kind === "rise") landed.add(e.slot);
+    else if (e.kind === "fill" && e.into) landed.add(e.into);
+  }
+  const withLanes = [...landed].filter((s) => Object.keys(ctx.scenes[slot(s)]?.patterns ?? {}).length > 0);
+  const lanes = ctx.track ? slotLanes(ctx.scenes, landed, ctx.track) : new Float32Array(0);
+  if (landed.size) {
+    notes.push(
+      withLanes.length && !ctx.track ? "Scenes play as this session's slots have them now, without their pattern changes." : "Scenes play as this session's slots have them now."
+    );
   }
   const lengthSteps = a.lengthBars * 16;
   return {
     ok: true,
-    compiled: { cues, scenes, lengthSteps, start, seconds: stepsToSeconds(lengthSteps, start.bpm), notes }
+    compiled: { cues, scenes, lanes, lengthSteps, start, seconds: stepsToSeconds(lengthSteps, start.bpm), notes }
   };
 }
 
@@ -2852,6 +2884,7 @@ function renderContext(project, source, fillStyles, beatFills) {
     trackId: project.trackId,
     live: { params: project.params, stems: project.stems, swing: project.params["transport.swing"] },
     scenes: project.scenes.slots,
+    track: source,
     fillStyles,
     beatFills,
     fillCount: withFillStyles(source, fillStyles, beatFills).fills?.length ?? 0
@@ -2956,7 +2989,7 @@ async function renderArrangement(EngineClass, input, settings, opts = {}) {
     applyProject(engine, { ...input.snapshot, project }, withFillStyles(input.source, input.fillStyles, input.beatFills));
     engine.set_loop(compiled.start.loopBars);
     engine.set_repeat_division(compiled.start.repeatDivision);
-    const refused = engine.arrangement_load(compiled.cues, compiled.scenes, compiled.lengthSteps);
+    const refused = compiled.lanes.length ? engine.arrangement_load_lanes(compiled.cues, compiled.scenes, compiled.lanes, compiled.lengthSteps) : engine.arrangement_load(compiled.cues, compiled.scenes, compiled.lengthSteps);
     if (refused !== 0) throw new Error(`The engine refused the arrangement (refusal ${refused}).`);
     engine.reset_noise();
     if (!engine.arrangement_play()) throw new Error("The engine refused to play the arrangement.");

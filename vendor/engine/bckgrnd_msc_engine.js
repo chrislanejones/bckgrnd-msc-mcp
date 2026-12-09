@@ -82,6 +82,27 @@ export class Engine {
         return ret;
     }
     /**
+     * [`Engine::arrangement_load`] with the lanes each slot's scene sets (Night 17):
+     * for each slot, full to drop, a count `n` then `n` numbers of pattern payload
+     * (`docs/NIGHT4_PROTOCOL.md`), 0 for a slot that sets none; empty when none does.
+     * They land with the scene, as a launch's do. Refused as invalid (1) when malformed.
+     * @param {Float32Array} cues
+     * @param {Float32Array} scenes
+     * @param {Float32Array} lanes
+     * @param {number} length_steps
+     * @returns {number}
+     */
+    arrangement_load_lanes(cues, scenes, lanes, length_steps) {
+        const ptr0 = passArrayF32ToWasm0(cues, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(scenes, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF32ToWasm0(lanes, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.engine_arrangement_load_lanes(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, length_steps);
+        return ret;
+    }
+    /**
      * Play the loaded arrangement from its step 0: Play (from song step 0), then ask
      * for step 0's fills, Rise and repeat, so they start on the first onset. The host
      * sets the initial mix, tempo, swing and loop first. Returns false (nothing
