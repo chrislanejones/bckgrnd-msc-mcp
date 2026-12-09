@@ -42,6 +42,13 @@ export class Engine {
      */
     arrangement_load(cues: Float32Array, scenes: Float32Array, length_steps: number): number;
     /**
+     * [`Engine::arrangement_load`] with the lanes each slot's scene sets (Night 17):
+     * for each slot, full to drop, a count `n` then `n` numbers of pattern payload
+     * (`docs/NIGHT4_PROTOCOL.md`), 0 for a slot that sets none; empty when none does.
+     * They land with the scene, as a launch's do. Refused as invalid (1) when malformed.
+     */
+    arrangement_load_lanes(cues: Float32Array, scenes: Float32Array, lanes: Float32Array, length_steps: number): number;
+    /**
      * Play the loaded arrangement from its step 0: Play (from song step 0), then ask
      * for step 0's fills, Rise and repeat, so they start on the first onset. The host
      * sets the initial mix, tempo, swing and loop first. Returns false (nothing
@@ -537,6 +544,7 @@ export interface InitOutput {
     readonly engine_arrangement_end_offset: (a: number) => number;
     readonly engine_arrangement_length: (a: number) => number;
     readonly engine_arrangement_load: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly engine_arrangement_load_lanes: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
     readonly engine_arrangement_play: (a: number) => number;
     readonly engine_arrangement_playing: (a: number) => number;
     readonly engine_arrangement_step: (a: number) => number;

@@ -20,7 +20,7 @@
  * | Memory | Constant: the file comes out in 64 Ki-frame chunks; nothing grows with its length but the chunks the caller keeps |
  * | Limit | 30 minutes of music |
  *
- * Scenes play as the project's slots have them, without their pattern changes, exactly
+ * Scenes play as the project's slots have them, their pattern lanes included, exactly
  * as live arrangement playback plays them (docs/ARRANGEMENT_PLAYBACK.md).
  *
  * Pure: no DOM, no files. The browser runs it in the export worker; the MCP can run it
@@ -56,6 +56,7 @@ export interface ArrangementEngine extends RenderEngine {
     set_loop(bars: number): void;
     set_repeat_division(division: number): void;
     arrangement_load(cues: Float32Array, scenes: Float32Array, lengthSteps: number): number;
+    arrangement_load_lanes(cues: Float32Array, scenes: Float32Array, lanes: Float32Array, lengthSteps: number): number;
     arrangement_play(): boolean;
     arrangement_playing(): boolean;
     arrangement_end_offset(): number;
