@@ -35,7 +35,7 @@ and setup failure diagnostics. HTTP tests also verify hosted previews/mastering.
 | File | What it checks |
 |---|---|
 | `test/projects.test.ts` | Saved-project validation, explicit empty lanes, silence, malformed/future files, cancellation, project narration, preset migration |
-| `test/versions.test.ts` | Project v1-v4 read exactly as the app reads them, v5 refused, crash never heard |
+| `test/versions.test.ts` | Project v1-v5 read exactly as the app reads them, v6 refused, crash never heard; a v5 harmony read, made with the app's `withHarmony`, and rendered deterministically |
 | `test/beats.test.ts` | The measured beat grid, sample-accurate against the rendered WAV, 1 s to 1 h on every track |
 | `test/capabilities.test.ts` | `bckgrnd_check_setup` versions, build, library and capability flags, all read from what ships |
 | `test/legacy.test.ts` | Every v0.3.1 argument, type, default, enum and range still accepted (from `test/fixtures/tools-v0.3.1.json`) |

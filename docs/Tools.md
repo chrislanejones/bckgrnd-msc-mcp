@@ -262,11 +262,20 @@ include path, revision/build identity, frames, duration, peak/RMS and render tim
 Malformed patterns, unknown formats/versions and missing dependencies fail first.
 
 Project versions come from the vendored contract (`contracts/project.schema.json`),
-currently 4. Versions 1–3 are read exactly as the app reads them: migrated in memory,
-never rewritten on disk. A v3 snapshot's scenes each gain `crash: false`. Version 5
-and newer are refused by name ("newer than this app understands"). Validation reports
-`schema_version` (as read, 4) and `stored_schema_version` (as written in the file).
-A v3 file and its v4 reading render the same bytes.
+currently 5. Versions 1–4 are read exactly as the app reads them: migrated in memory,
+never rewritten on disk. A v3 snapshot's scenes each gain `crash: false`; a v4 one
+changes only its version. Version 6 and newer are refused by name ("newer than this app
+understands"). Validation reports `schema_version` (as read, 5) and
+`stored_schema_version` (as written in the file). A v3 or v4 file and its v5 reading
+render the same bytes.
+
+A v5 project may carry the song's harmony (`"harmony": {"key": 2, "scale": "minor",
+"bars": 4, "chords": [1, 4, 6, 5]}`, set in the app's chord editor). The notes it moved
+are stored as ordinary pattern lanes, so a render plays them exactly as saved, and the
+same file renders the same bytes here and in the app. There's no separate harmony tool.
+To make a re-harmonised project in code, use the shared runtime's `withHarmony(project,
+track, harmony)` (`vendor/shared/runtime.js`), the function the app's editor uses, and
+save it with `snapshotOf`. See bckgrnd-msc `contracts/README.md` ("Harmony").
 
 A v4 scene's `crash` (crash on launch) is read and checked but never heard here:
 renders play the project's base mix and never launch a stored scene, so no crash

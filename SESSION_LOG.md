@@ -1,3 +1,30 @@
+# Session log: Night 16, project v5 and the song's harmony (12-08-2026)
+
+Branch `claude/modest-planck-s94dej`, stacked on `claude/busy-brown-c1zyyb` (PR #6). The app
+branch of the same name is stacked on app PR #24. Not published.
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Sync from app `3f58721` (Night 16 on PR #24): contracts, fixtures, shared runtime | Project v5 adds `harmony`; the MCP refuses every v5 file until it vendors the contracts |
+| Keep the engine bytes `f52ef12c…` (the app's `public/wasm` was set to them before stamping) | The engine source didn't change; this container's toolchain builds different wasm bytes from the same source |
+| No new tool | The harmony is a field of the project the existing tools already take; the moved notes are ordinary lanes. The runtime exports `withHarmony` and `generateMelody` for code that wants to make one |
+| The future-version fixture becomes `project-v6`; a real `project-v5-harmony` fixture is added and rendered by `verify-parity` | v5 is now current |
+
+## Gates
+
+| Gate | Result |
+|---|---|
+| sync-engine (`--expect-commit 3f58721`), stamp-project-fixtures | pass; engine and library bytes unchanged |
+| typecheck, lint | pass |
+| vitest | **105/105** (3 new: v5 read, `withHarmony` makes the same file and back, deterministic render that differs from the original) |
+| verify-parity (baseline `.vendor-previous`) | **58/58** byte-identical: 40 track renders (same as the previous bundle), the v3, v4, **v5-harmony**, edited and silent files, 8 arrangement renders |
+| test:package | pass (fifteen tools) |
+| The MCP's v5 file read by the app's PHP (`ProjectFiles::validate`, PHP 8.4.28) | pass |
+| Claude Code / Codex client | **not run** |
+| Listening | **not done** |
+
 # Session log: Night 15B, the arrangement tools (12-07-2026)
 
 Branch `claude/busy-brown-c1zyyb` (this repo and bckgrnd-msc). Not published.

@@ -11,8 +11,9 @@
  */
 import { type Locks, type Patterns, type ScenePatterns } from './patterns.js';
 import type { StemId, TrackArrangement, TrackSummary } from './types.js';
+import { type Harmony } from './harmony.js';
 export declare const PROJECT_FORMAT = "bckgrnd-msc/project";
-export declare const PROJECT_VERSION = 4;
+export declare const PROJECT_VERSION = 5;
 type Option = {
     value: number;
     label: string;
@@ -126,6 +127,12 @@ export type Project = {
     /** Lanes and events a variation or humanize must never change. */
     locks: Locks;
     scenes: Scenes;
+    /**
+     * The song's key, scale and progression (version 5), present only when it is not
+     * the track's own. The notes it moved are already in `patterns`; this is the record
+     * the chord editor shows and moves from next time.
+     */
+    harmony?: Harmony;
 };
 /**
  * One factory scene for a track, built from its recipe relative to the track's own
@@ -149,7 +156,8 @@ export declare function readScenes(raw: unknown, version?: number): Scenes;
 /**
  * Read any supported document into a complete current-version project.
  *
- * Accepts version 4; version 3 (every scene gains `crash: false`); version 2 (adds
+ * Accepts version 5; version 4 (no `harmony`, so the track's own: nothing changes);
+ * version 3 (every scene gains `crash: false`); version 2 (adds
  * empty `locks`); version 1 (adds the track's factory scenes, changing nothing else);
  * and a legacy preset (no `format`). Refuses an unknown
  * format or a newer version rather than half-reading it, and refuses a version 2

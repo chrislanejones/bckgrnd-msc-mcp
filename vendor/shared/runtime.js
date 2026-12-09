@@ -445,7 +445,7 @@ var patterns_default = {
     { id: "pad", stem: "pad", kind: "notes", label: "Pad", prefix: "p", engine: 7, editable: false, velocity: 0.5, range: [36, 96] },
     { id: "arp", stem: "arp", kind: "notes", label: "Arp", prefix: "a", engine: 8, editable: false, velocity: 0.5, range: [48, 108] }
   ],
-  originKinds: ["edit", "paste", "humanize", "variation", "scene"]
+  originKinds: ["edit", "paste", "humanize", "variation", "scene", "harmony", "melody"]
 };
 
 // frontend/lib/patterns.ts
@@ -614,6 +614,36 @@ function readLocks(raw) {
   }
   return { lanes, events };
 }
+var DRUM_FIELD = {
+  kick: "kick",
+  clap: "clap",
+  hat: "hat",
+  hatOpen: "hatOpen"
+};
+var factoryEventId = (lane, step) => `${laneSpec(lane).prefix}${step}`;
+function factoryPattern(track, lane) {
+  const spec = laneSpec(lane);
+  const events = [];
+  if (spec.kind === "drum") {
+    const field = DRUM_FIELD[lane];
+    track[field].forEach((v, step) => {
+      if (v > 0 && step < STEPS) events.push({ id: factoryEventId(lane, step), step, vel: v });
+    });
+  } else {
+    track[lane].forEach((e, step) => {
+      if (!e || step >= STEPS) return;
+      events.push({
+        id: factoryEventId(lane, step),
+        step,
+        notes: [...e.notes],
+        len: Math.min(e.len, STEPS - step),
+        vel: e.vel,
+        accent: Boolean(e.accent)
+      });
+    });
+  }
+  return { id: `factory-${lane}`, revision: 1, lane, length: STEPS, events };
+}
 var NOTE_WIDTH = 5 + MAX_NOTES;
 function compileLanes(lanes) {
   let size = 1;
@@ -647,9 +677,305 @@ function compileLanes(lanes) {
   return out;
 }
 
+// contracts/harmony.json
+var harmony_default = {
+  $comment: "The harmony registry (Night 16): keys, scales, diatonic chords, progression presets and every library track's own progression. Read by frontend/lib/harmony.ts and App\\Support\\Project\\Harmony. A progression names one chord per bar as a scale degree (1 to 7) of the key and scale; bar b of the 16-bar song plays chord b mod length. The rules that move notes are in contracts/README.md, Harmony.",
+  contract: "bckgrnd-msc/harmony",
+  version: 1,
+  keys: ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"],
+  scales: {
+    major: {
+      label: "Major",
+      steps: [0, 2, 4, 5, 7, 9, 11],
+      qualities: ["maj", "min", "min", "maj", "maj", "min", "dim"]
+    },
+    minor: {
+      label: "Minor",
+      steps: [0, 2, 3, 5, 7, 8, 10],
+      qualities: ["min", "dim", "maj", "min", "min", "maj", "maj"]
+    }
+  },
+  lengths: [4, 8],
+  noteLanes: ["bass", "stab", "lead", "pad", "arp"],
+  presets: [
+    {
+      id: "classic",
+      name: "Classic",
+      major: [1, 5, 6, 4, 1, 5, 4, 5],
+      minor: [1, 7, 6, 7, 1, 7, 6, 5]
+    },
+    {
+      id: "cinematic",
+      name: "Cinematic",
+      major: [6, 4, 1, 5, 6, 4, 5, 5],
+      minor: [1, 6, 3, 7, 1, 6, 4, 7]
+    },
+    {
+      id: "smooth",
+      name: "Smooth",
+      major: [2, 5, 1, 6, 2, 5, 1, 1],
+      minor: [4, 7, 3, 6, 4, 5, 1, 1]
+    },
+    {
+      id: "minimal",
+      name: "Minimal",
+      major: [1, 1, 4, 4, 1, 1, 4, 5],
+      minor: [1, 1, 6, 6, 1, 1, 7, 7]
+    }
+  ],
+  tracks: {
+    warehouse: { key: 9, scale: "minor", chords: [1, 1, 6, 5] },
+    basement: { key: 5, scale: "minor", chords: [1, 3, 7, 4] },
+    tunnel: { key: 7, scale: "minor", chords: [1, 6, 3, 7] },
+    drive: { key: 2, scale: "minor", chords: [1, 6, 3, 7] },
+    glass: { key: 4, scale: "minor", chords: [1, 6, 3, 5] },
+    acid: { key: 9, scale: "minor", chords: [1, 1, 1, 1] },
+    cipher: { key: 2, scale: "minor", chords: [1, 6, 4, 5] },
+    boulevard: { key: 0, scale: "minor", chords: [1, 6, 4, 5] },
+    rain: { key: 9, scale: "minor", chords: [1, 4, 6, 5] },
+    study: { key: 2, scale: "minor", chords: [1, 4, 7, 5] },
+    porch: { key: 5, scale: "major", chords: [1, 4, 5, 1] },
+    tape: { key: 0, scale: "major", chords: [1, 6, 2, 5] },
+    nightbus: { key: 4, scale: "minor", chords: [1, 6, 3, 5] },
+    kettle: { key: 10, scale: "major", chords: [2, 5, 1, 6] },
+    southside: { key: 5, scale: "minor", chords: [1, 6, 7, 5] },
+    pirate: { key: 7, scale: "minor", chords: [1, 6, 3, 7] },
+    bricks: { key: 2, scale: "minor", chords: [1, 6, 3, 7] },
+    ravetape: { key: 4, scale: "minor", chords: [1, 1, 6, 7] },
+    lowtide: { key: 3, scale: "major", chords: [1, 6, 4, 5] },
+    slipstream: { key: 9, scale: "minor", chords: [1, 6, 4, 5] }
+  }
+};
+
+// frontend/lib/harmony.ts
+var KEY_NAMES = harmony_default.keys;
+var SCALE_IDS = Object.keys(harmony_default.scales);
+var SCALE_LABEL = Object.fromEntries(SCALE_IDS.map((s) => [s, harmony_default.scales[s].label]));
+var LENGTHS = harmony_default.lengths;
+var HARMONY_LANES = harmony_default.noteLanes;
+var PRESETS = harmony_default.presets;
+var BARS_IN_SONG = STEPS / STEPS_PER_BAR;
+var steps = (s) => harmony_default.scales[s].steps;
+var quality = (s, degree) => harmony_default.scales[s].qualities[degree - 1];
+var ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII"];
+function roman(scale, degree) {
+  const q = quality(scale, degree);
+  const r = ROMAN[degree - 1];
+  return q === "maj" ? r : q === "min" ? r.toLowerCase() : `${r.toLowerCase()}\xB0`;
+}
+var rootOf = (key, scale, degree) => (key + steps(scale)[degree - 1]) % 12;
+function chordName(key, scale, degree) {
+  const q = quality(scale, degree);
+  return `${KEY_NAMES[rootOf(key, scale, degree)]}${q === "min" ? "m" : q === "dim" ? "dim" : ""}`;
+}
+var keyLabel = (h) => `${KEY_NAMES[h.key]} ${h.scale}`;
+function describe(h) {
+  const names = h.chords.map((d) => chordName(h.key, h.scale, d)).join(" | ");
+  const numerals = h.chords.map((d) => roman(h.scale, d)).join(" ");
+  return `${keyLabel(h)} \xB7 ${names} (${numerals})`;
+}
+var TRACKS = harmony_default.tracks;
+function originalHarmony(trackId) {
+  const t = TRACKS[trackId];
+  return t ? { key: t.key, scale: t.scale, bars: t.chords.length, chords: [...t.chords] } : null;
+}
+var chordAt = (h, bar) => h.chords[(bar % h.bars + h.bars) % h.bars];
+function sameChords(a, b) {
+  if (a.key !== b.key || a.scale !== b.scale) return false;
+  for (let bar = 0; bar < BARS_IN_SONG; bar += 1) if (chordAt(a, bar) !== chordAt(b, bar)) return false;
+  return true;
+}
+var sameHarmony = (a, b) => a.key === b.key && a.scale === b.scale && a.bars === b.bars && a.chords.every((c, i) => c === b.chords[i]);
+function withLength(h, bars) {
+  return { ...h, bars, chords: Array.from({ length: bars }, (_, i) => h.chords[i % h.bars]) };
+}
+function withPreset(h, preset) {
+  return { ...h, chords: preset[h.scale].slice(0, h.bars) };
+}
+var isObj2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+function readHarmony(raw) {
+  const fail2 = (why) => {
+    throw new Error(`Harmony is malformed: ${why}`);
+  };
+  if (!isObj2(raw)) fail2("expected an object");
+  const h = raw;
+  const keys = Object.keys(h);
+  if (keys.length !== 4 || !["key", "scale", "bars", "chords"].every((k) => keys.includes(k))) {
+    fail2("must have exactly key, scale, bars and chords");
+  }
+  if (typeof h.key !== "number" || !Number.isInteger(h.key) || h.key < 0 || h.key > 11) fail2("key must be a whole number from 0 to 11");
+  if (typeof h.scale !== "string" || !SCALE_IDS.includes(h.scale)) fail2(`scale must be one of ${SCALE_IDS.join(", ")}`);
+  if (typeof h.bars !== "number" || !LENGTHS.includes(h.bars)) fail2(`bars must be one of ${LENGTHS.join(", ")}`);
+  if (!Array.isArray(h.chords) || h.chords.length !== h.bars) fail2("chords must hold one degree per bar");
+  for (const c of h.chords) {
+    if (typeof c !== "number" || !Number.isInteger(c) || c < 1 || c > 7) fail2("every chord must be a degree from 1 to 7");
+  }
+  return { key: h.key, scale: h.scale, bars: h.bars, chords: [...h.chords] };
+}
+var near7 = (x) => ((x + 3) % 7 + 7) % 7 - 3;
+var near12 = (x) => ((x + 6) % 12 + 12) % 12 - 6;
+var tonicOf = (h, orig) => orig.key + near12(h.key - orig.key);
+var shiftOf = (h, orig, bar) => near7(chordAt(h, bar) - chordAt(orig, bar));
+function toStep(p, tonic, scale) {
+  const rel = p - tonic;
+  const oct = Math.floor(rel / 12);
+  const r = rel - oct * 12;
+  const st = steps(scale);
+  let i = 0;
+  while (i < 6 && st[i + 1] <= r) i += 1;
+  return [oct * 7 + i, r - st[i]];
+}
+function fromStep(step, acc, tonic, scale) {
+  const oct = Math.floor(step / 7);
+  return tonic + oct * 12 + steps(scale)[step - oct * 7] + acc;
+}
+var signature = (m, bar) => `${shiftOf(m.to, m.orig, bar) - shiftOf(m.from, m.orig, bar)}:${keepsAccidentals(m, bar) ? 1 : 0}:${tonicOf(m.to, m.orig) - tonicOf(m.from, m.orig)}`;
+var keepsAccidentals = (m, bar) => m.from.scale === m.to.scale && chordAt(m.from, bar) === chordAt(m.to, bar);
+function movePitch(p, bar, m) {
+  const [step, acc] = toStep(p, tonicOf(m.from, m.orig), m.from.scale);
+  const next = step + shiftOf(m.to, m.orig, bar) - shiftOf(m.from, m.orig, bar);
+  return fromStep(next, keepsAccidentals(m, bar) ? acc : 0, tonicOf(m.to, m.orig), m.to.scale);
+}
+function fit(notes, h, orig, bar) {
+  const tonic = tonicOf(h, orig);
+  const root = chordAt(h, bar) - 1;
+  let n = 0;
+  for (const p of notes) {
+    const rel = ((toStep(p, tonic, h.scale)[0] - root) % 7 + 7) % 7;
+    if (rel === 0 || rel === 2 || rel === 4) n += 1;
+  }
+  return n;
+}
+function barOf(e, m) {
+  const bar = Math.floor(e.step / STEPS_PER_BAR);
+  if (e.step % STEPS_PER_BAR < STEPS_PER_BAR - 2) return bar;
+  const next = (bar + 1) % BARS_IN_SONG;
+  if (signature(m, next) === signature(m, bar)) return bar;
+  return fit(e.notes, m.from, m.orig, next) > fit(e.notes, m.from, m.orig, bar) ? next : bar;
+}
+function inRange(p, lo, hi, was) {
+  let q = p;
+  if (was >= lo && was <= hi) {
+    while (q > hi) q -= 12;
+    while (q < lo) q += 12;
+  }
+  while (q > 127) q -= 12;
+  while (q < 0) q += 12;
+  return q;
+}
+function movedNotes(notes, bar, m, lo, hi) {
+  const out = [];
+  for (const p of notes) {
+    const q = inRange(movePitch(p, bar, m), lo, hi, p);
+    if (!out.includes(q)) out.push(q);
+  }
+  return out;
+}
+function moveEvents(lane, events, m) {
+  if (sameChords(m.from, m.to)) return events.map((e) => ({ ...e, notes: [...e.notes] }));
+  const [lo, hi] = laneSpec(lane).range ?? [0, 127];
+  const starts = new Set(events.map((e) => e.step));
+  const ids = new Set(events.map((e) => e.id));
+  const out = [];
+  for (const e of events) {
+    const bar = barOf(e, m);
+    const end = e.step + e.len;
+    const cuts = [];
+    let sig = signature(m, bar);
+    for (let b = Math.floor(e.step / STEPS_PER_BAR) + 1; b * STEPS_PER_BAR < end; b += 1) {
+      const s = signature(m, b);
+      if (s !== sig) {
+        cuts.push(b * STEPS_PER_BAR);
+        sig = s;
+      }
+    }
+    const firstCut = cuts[0] ?? end;
+    out.push({ ...e, len: firstCut - e.step, notes: movedNotes(e.notes, bar, m, lo, hi) });
+    for (let i = 0; i < cuts.length; i += 1) {
+      const at = cuts[i];
+      if (starts.has(at)) break;
+      let id = `${e.id}h${at / STEPS_PER_BAR}`.slice(0, 24);
+      for (let k = 2; ids.has(id); k += 1) id = `${e.id.slice(0, 18)}h${at / STEPS_PER_BAR}x${k}`;
+      ids.add(id);
+      starts.add(at);
+      const until = cuts[i + 1] ?? end;
+      out.push({ id, step: at, len: until - at, vel: e.vel, accent: false, notes: movedNotes(e.notes, at / STEPS_PER_BAR, m, lo, hi) });
+    }
+  }
+  return out.sort((a, b) => a.step - b.step);
+}
+var isHarmonyOrigin = (o) => o?.kind === "harmony";
+var fromFactory = (p) => !p || isHarmonyOrigin(p.origin) && p.origin.base === "factory";
+function harmonyChange(track, working, current, next) {
+  const orig = originalHarmony(track.id);
+  if (!orig) return {};
+  const out = {};
+  const backToOriginal = sameChords(next, orig);
+  for (const lane of HARMONY_LANES) {
+    const have = working[lane];
+    let events;
+    let base;
+    if (fromFactory(have)) {
+      if (backToOriginal) {
+        if (have) out[lane] = null;
+        continue;
+      }
+      base = "factory";
+      events = moveEvents(lane, factoryPattern(track, lane).events, { from: orig, to: next, orig });
+    } else {
+      const from = isHarmonyOrigin(have.origin) && harmonyOf(have.origin) || current;
+      if (sameChords(from, next)) continue;
+      base = "pattern";
+      events = moveEvents(lane, have.events, { from, to: next, orig });
+    }
+    const was = have ?? factoryPattern(track, lane);
+    if (JSON.stringify(events) === JSON.stringify(was.events)) continue;
+    out[lane] = {
+      id: was.id.startsWith("factory-") ? `p-${lane}` : was.id,
+      revision: was.revision + 1,
+      lane,
+      length: STEPS,
+      events,
+      origin: { kind: "harmony", base, key: next.key, scale: next.scale, bars: next.bars, chords: [...next.chords] }
+    };
+  }
+  return out;
+}
+function harmonyOf(o) {
+  try {
+    return readHarmony({ key: o.key, scale: o.scale, bars: o.bars, chords: o.chords });
+  } catch {
+    return null;
+  }
+}
+function triad(h, degree) {
+  const st = steps(h.scale);
+  return [0, 2, 4].map((k) => (h.key + st[(degree - 1 + k) % 7]) % 12);
+}
+var scalePitchClasses = (h) => steps(h.scale).map((s) => (h.key + s) % 12);
+function withHarmony(project, track, next) {
+  const orig = originalHarmony(track.id);
+  if (!orig) throw new Error(`Track ${track.id} records no harmony.`);
+  if (project.trackId !== track.id) throw new Error("The project is for another track.");
+  const target = next ? readHarmony(next) : orig;
+  const change = harmonyChange(track, project.patterns, project.harmony ?? orig, target);
+  const patterns = { ...project.patterns };
+  for (const lane of Object.keys(change)) {
+    const p = change[lane];
+    if (p) patterns[lane] = p;
+    else delete patterns[lane];
+  }
+  const ordered = {};
+  for (const lane of Object.keys(patterns).sort((a, b) => laneSpec(a).engine - laneSpec(b).engine)) ordered[lane] = patterns[lane];
+  const out = { ...structuredClone(project), patterns: ordered };
+  delete out.harmony;
+  if (!sameHarmony(target, orig)) out.harmony = structuredClone(target);
+  return out;
+}
+
 // frontend/lib/contract.ts
 var PROJECT_FORMAT = "bckgrnd-msc/project";
-var PROJECT_VERSION = 4;
+var PROJECT_VERSION = 5;
 var PARAMETERS = parameters_default.parameters;
 var STEMS = parameters_default.stems;
 var byId = new Map(PARAMETERS.map((p) => [p.id, p]));
@@ -723,7 +1049,7 @@ function projectFromTrack(track) {
     scenes: factoryScenes(track)
   };
 }
-function inRange(spec, value) {
+function inRange2(spec, value) {
   if (typeof value !== "number" || !Number.isFinite(value)) return false;
   if (spec.kind === "enum") return (spec.options ?? []).some((o) => Math.abs(o.value - value) < 1e-9);
   return (spec.min ?? -Infinity) <= value && value <= (spec.max ?? Infinity);
@@ -740,7 +1066,7 @@ function readScenes(raw, version = PROJECT_VERSION) {
   const fail2 = (why) => {
     throw new Error(`Scenes are malformed: ${why}`);
   };
-  if (!isObj2(raw) || !sameKeys(raw, ["slots"])) fail2('expected an object with only "slots"');
+  if (!isObj3(raw) || !sameKeys(raw, ["slots"])) fail2('expected an object with only "slots"');
   const slots = raw.slots;
   if (!Array.isArray(slots) || slots.length !== SCENE_SLOTS.length) fail2(`expected ${SCENE_SLOTS.length} slots`);
   const keys = ["slot", "name", "factory", "revision", "params", "stems", "patterns", ...version >= 4 ? ["crash"] : []];
@@ -748,7 +1074,7 @@ function readScenes(raw, version = PROJECT_VERSION) {
   return {
     slots: slots.map((scene, i) => {
       const slot = SCENE_SLOTS[i];
-      if (!isObj2(scene)) fail2(`slot ${slot} is not an object`);
+      if (!isObj3(scene)) fail2(`slot ${slot} is not an object`);
       const sc = scene;
       const present = Object.keys(sc);
       const extra = present.filter((k) => !keys.includes(k));
@@ -767,25 +1093,25 @@ function readScenes(raw, version = PROJECT_VERSION) {
         fail2(`slot ${slot} needs a whole-number revision of at least 1`);
       }
       const pats = sc.patterns;
-      const emptyPatterns = isObj2(pats) && Object.keys(pats).length === 0 || Array.isArray(pats) && pats.length === 0;
+      const emptyPatterns = isObj3(pats) && Object.keys(pats).length === 0 || Array.isArray(pats) && pats.length === 0;
       if (version < 3 && !emptyPatterns) fail2(`slot ${slot} refers to patterns, which this version does not support`);
       const patterns = version < 3 ? {} : readScenePatterns(pats, slot);
       if (version >= 4 && typeof sc.crash !== "boolean") fail2(`slot ${slot} crash must be true or false`);
       const crash = version >= 4 ? sc.crash : false;
-      if (!isObj2(sc.params) || !sameKeySet(sc.params, SCENE_PARAMS)) {
+      if (!isObj3(sc.params) || !sameKeySet(sc.params, SCENE_PARAMS)) {
         fail2(`slot ${slot} must hold exactly the scene parameters`);
       }
       const params = {};
       for (const id of SCENE_PARAMS) {
         const value = sc.params[id];
-        if (!inRange(param(id), value)) fail2(`slot ${slot} has ${id} out of range`);
+        if (!inRange2(param(id), value)) fail2(`slot ${slot} has ${id} out of range`);
         params[id] = value;
       }
-      if (!isObj2(sc.stems) || !sameKeys(sc.stems, STEMS)) fail2(`slot ${slot} must hold every stem, in order`);
+      if (!isObj3(sc.stems) || !sameKeys(sc.stems, STEMS)) fail2(`slot ${slot} must hold every stem, in order`);
       const stems = {};
       for (const id of STEMS) {
         const entry = sc.stems[id];
-        if (!isObj2(entry) || !sameKeys(entry, ["volume", "send", "muted", "solo"])) {
+        if (!isObj3(entry) || !sameKeys(entry, ["volume", "send", "muted", "solo"])) {
           fail2(`slot ${slot} stem ${id} must have volume, send, muted and solo`);
         }
         const e = entry;
@@ -823,10 +1149,10 @@ function clamp(spec, value, fallback) {
   }
   return Math.min(spec.max ?? n, Math.max(spec.min ?? n, n));
 }
-var isObj2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-var isEmptyMap2 = (v) => isObj2(v) && Object.keys(v).length === 0 || Array.isArray(v) && v.length === 0;
+var isObj3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var isEmptyMap2 = (v) => isObj3(v) && Object.keys(v).length === 0 || Array.isArray(v) && v.length === 0;
 function migrateProject(raw, lookup) {
-  if (!isObj2(raw)) throw new Error("A project must be a JSON object.");
+  if (!isObj3(raw)) throw new Error("A project must be a JSON object.");
   let doc = raw;
   if (!("format" in doc)) doc = fromLegacyPreset(doc);
   if (doc.format !== PROJECT_FORMAT) {
@@ -847,16 +1173,17 @@ function migrateProject(raw, lookup) {
   if (version < 3 && "patterns" in doc && !isEmptyMap2(doc.patterns)) {
     throw new Error(`A version ${version} project cannot carry patterns.`);
   }
+  if (version < 5 && "harmony" in doc) throw new Error(`A version ${version} project cannot carry harmony.`);
   const track = lookup(String(doc.trackId ?? ""));
   if (!track) throw new Error(`Unknown track: ${String(doc.trackId ?? "")}`);
   const fresh = projectFromTrack(track);
-  const givenParams = isObj2(doc.params) ? doc.params : {};
+  const givenParams = isObj3(doc.params) ? doc.params : {};
   const params = {};
   for (const id of PROJECT_PARAMS) params[id] = clamp(param(id), givenParams[id], fresh.params[id]);
-  const givenStems = isObj2(doc.stems) ? doc.stems : {};
+  const givenStems = isObj3(doc.stems) ? doc.stems : {};
   const stems = {};
   for (const id of STEMS) {
-    const g = isObj2(givenStems[id]) ? givenStems[id] : {};
+    const g = isObj3(givenStems[id]) ? givenStems[id] : {};
     const volume = typeof g.volume === "number" ? g.volume : fresh.stems[id].volume;
     const send = typeof g.send === "number" && Number.isFinite(g.send) ? g.send : fresh.stems[id].send;
     stems[id] = {
@@ -869,6 +1196,11 @@ function migrateProject(raw, lookup) {
   const patterns = version >= 3 ? readPatterns(doc.patterns) : {};
   const locks = version >= 3 ? readLocks(doc.locks) : { lanes: [], events: {} };
   const scenes = "scenes" in doc ? readScenes(doc.scenes, version) : fresh.scenes;
+  let harmony;
+  if (version >= 5 && "harmony" in doc) {
+    if (!originalHarmony(track.id)) throw new Error(`Track ${track.id} records no harmony, so a project for it cannot carry one.`);
+    harmony = readHarmony(doc.harmony);
+  }
   const out = {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
@@ -895,13 +1227,14 @@ function migrateProject(raw, lookup) {
     stems: out.stems,
     patterns: out.patterns,
     locks: out.locks,
-    scenes: out.scenes
+    scenes: out.scenes,
+    ...harmony !== void 0 ? { harmony } : {}
   };
 }
 function fromLegacyPreset(preset) {
-  const mix = isObj2(preset.mix) ? preset.mix : {};
-  const muted = isObj2(preset.muted) ? preset.muted : {};
-  const solo = isObj2(preset.solo) ? preset.solo : {};
+  const mix = isObj3(preset.mix) ? preset.mix : {};
+  const muted = isObj3(preset.muted) ? preset.muted : {};
+  const solo = isObj3(preset.solo) ? preset.solo : {};
   const stems = {};
   for (const id of STEMS) {
     const entry = {};
@@ -931,7 +1264,9 @@ var RENDERER_VERSION = "project-renderer-1";
 var OLDEST_SNAPSHOT_PROJECT = 3;
 function asCurrentVersion(project) {
   const p = project;
-  if (!p || typeof p !== "object" || p.version !== 3 || !Array.isArray(p.scenes?.slots)) return project;
+  if (!p || typeof p !== "object" || !Array.isArray(p.scenes?.slots)) return project;
+  if (p.version === 4 && !("harmony" in p)) return { ...p, version: PROJECT_VERSION };
+  if (p.version !== 3) return project;
   return {
     ...p,
     version: PROJECT_VERSION,
@@ -1046,6 +1381,7 @@ async function renderProject(EngineClass, snapshot, source, settings, signal, pr
   let sum = 0;
   try {
     applyProject(engine, structuredClone(snapshot), source);
+    engine.reset_noise?.();
     engine.play();
     const left = new Float32Array(128), right = new Float32Array(128);
     let yieldAt = 0;
@@ -1690,12 +2026,12 @@ function kindGrid(e) {
       return { step: STEPS_PER_BAR2 / e.division, offset: 0 };
   }
 }
-function effectiveGrid(e, snap) {
+function effectiveGrid(e, snap2) {
   const own = kindGrid(e);
-  return { step: Math.max(own.step, SNAP_STEPS[snap]), offset: own.offset };
+  return { step: Math.max(own.step, SNAP_STEPS[snap2]), offset: own.offset };
 }
-function snapAt(e, at, snap) {
-  const g = effectiveGrid(e, snap);
+function snapAt(e, at, snap2) {
+  const g = effectiveGrid(e, snap2);
   return Math.max(g.offset, Math.round((at - g.offset) / g.step) * g.step + g.offset);
 }
 function onGrid(e) {
@@ -2074,9 +2410,9 @@ var ArrangementEditor = class {
     this.saved = this.working;
     this.emit();
   }
-  setSnap(snap) {
-    if (!SNAPS.includes(snap) || snap === this.snap) return;
-    this.snap = snap;
+  setSnap(snap2) {
+    if (!SNAPS.includes(snap2) || snap2 === this.snap) return;
+    this.snap = snap2;
     this.emit();
   }
   /** Select an event (or nothing). Not an undo step. */
@@ -2433,7 +2769,7 @@ function playbackStart(a, live, notes) {
     mix
   };
 }
-var stepsToSeconds = (steps, bpm) => steps * 60 / bpm / 4;
+var stepsToSeconds = (steps2, bpm) => steps2 * 60 / bpm / 4;
 function compileArrangement(a, ctx) {
   if (a.track !== ctx.trackId) return { ok: false, reason: `This arrangement is for ${a.track}: load that track to play it.` };
   const conflicts = validate(a);
@@ -2688,6 +3024,155 @@ async function renderArrangement(EngineClass, input, settings, opts = {}) {
     notes: compiled.notes
   };
 }
+
+// frontend/lib/editing.ts
+var byStep = (a, b) => a.step - b.step;
+function revise(p, events, origin) {
+  return {
+    id: p.id.startsWith("factory-") ? `p-${p.lane}` : p.id,
+    revision: p.revision + 1,
+    lane: p.lane,
+    length: STEPS,
+    events: [...events].sort(byStep),
+    origin
+  };
+}
+function newEventId(p, taken = /* @__PURE__ */ new Set()) {
+  const used = /* @__PURE__ */ new Set([...p.events.map((e) => e.id), ...taken]);
+  const prefix = laneSpec(p.lane).prefix;
+  for (let i = 1; ; i += 1) {
+    const id = `${prefix}n${i}`;
+    if (!used.has(id)) return id;
+  }
+}
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = a + 1831565813 >>> 0;
+    let t = a;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// frontend/lib/melody.ts
+var MELODY_GENERATOR = "ui-melody-1";
+var MELODY_LANES = ["bass", "lead"];
+var DEFAULT_MELODY = {
+  density: 0.55,
+  variation: 0.25,
+  octave: 0,
+  scaleLock: true,
+  chordAware: true,
+  seed: 1
+};
+var MAX_PER_BAR = 8;
+function nearest(pcs, center, lo, hi) {
+  const out = [];
+  for (let p = lo; p <= hi; p += 1) if (pcs.includes((p % 12 + 12) % 12)) out.push(p);
+  return out.sort((a, b) => Math.abs(a - center) - Math.abs(b - center) || a - b);
+}
+function fold(p, lo, hi) {
+  let q = p;
+  while (q > hi) q -= 12;
+  while (q < lo) q += 12;
+  return q;
+}
+function snap(p, scale) {
+  let q = p;
+  while (!scale.includes((q % 12 + 12) % 12)) q -= 1;
+  return q;
+}
+var strength = (col) => col === 0 ? 4 : col % 4 === 0 ? 3 : col % 2 === 0 ? 2 : 1;
+function generateMelody(source, harmony, settings, locks) {
+  const lane = source.lane;
+  if (!MELODY_LANES.includes(lane) || locks.lanes.includes(lane)) return null;
+  const [lo, hi] = laneSpec(lane).range ?? [0, 127];
+  const locked = new Set(locks.events[lane] ?? []);
+  const fallbackScale = [...new Set(source.events.flatMap((e) => e.notes.map((n) => (n % 12 + 12) % 12)))];
+  const scale = harmony ? scalePitchClasses(harmony) : fallbackScale;
+  const firstBar = Math.floor(settings.from / STEPS_PER_BAR);
+  const lastBar = Math.floor(settings.to / STEPS_PER_BAR);
+  const outside = source.events.filter((e) => e.step < firstBar * STEPS_PER_BAR || e.step > lastBar * STEPS_PER_BAR + STEPS_PER_BAR - 1);
+  const result = [];
+  const taken = new Set(source.events.map((e) => e.id));
+  const shift = Math.round(Math.max(-2, Math.min(2, settings.octave))) * 12;
+  for (let bar = firstBar; bar <= lastBar; bar += 1) {
+    const rand = mulberry32(settings.seed * 2654435761 ^ bar * 2246822507 ^ (lane === "bass" ? 27 : 44));
+    const start = bar * STEPS_PER_BAR;
+    const end = start + STEPS_PER_BAR;
+    const chordPcs = harmony ? triad(harmony, chordAt(harmony, bar)) : fallbackScale;
+    let notes = source.events.filter((e) => e.step >= start && e.step < end).map((e) => ({ ...e, notes: [...e.notes] }));
+    if (notes.length === 0) continue;
+    const anchorId = notes[0].id;
+    const free = (e) => e.id !== anchorId && !locked.has(e.id);
+    const n = notes.length;
+    const d = Math.max(0, Math.min(1, settings.density));
+    const target = d <= 0.5 ? Math.round(1 + (n - 1) * (d / 0.5)) : Math.round(n + (Math.max(n, MAX_PER_BAR) - n) * ((d - 0.5) / 0.5));
+    if (target < notes.length) {
+      const removable = notes.filter(free).map((e) => ({ e, w: strength(e.step - start) * 2 + e.vel + rand() * 0.5 })).sort((a, b) => a.w - b.w);
+      const drop = new Set(removable.slice(0, notes.length - target).map((x) => x.e.id));
+      notes = notes.filter((e) => !drop.has(e.id));
+    } else if (target > notes.length) {
+      const sounding = (step) => [...notes, ...result].some((e) => e.step <= step && step < e.step + e.len);
+      const slots = Array.from({ length: STEPS_PER_BAR / 2 }, (_, i) => start + i * 2).filter((s) => !sounding(s)).map((s) => ({ s, w: strength(s - start) + rand() * 2.5 })).sort((a, b) => b.w - a.w);
+      const vel = notes.reduce((sum, e) => sum + e.vel, 0) / notes.length;
+      for (const { s } of slots) {
+        if (notes.length >= target) break;
+        if (sounding(s)) continue;
+        const prev = [...notes].filter((e) => e.step < s).sort((a, b) => b.step - a.step)[0] ?? notes[0];
+        const nextOnset = Math.min(end, ...notes.filter((e) => e.step > s).map((e) => e.step));
+        const len = Math.max(1, Math.min(2, nextOnset - s, STEPS - s));
+        const pool = nearest(settings.chordAware ? chordPcs : scale, prev.notes[0], lo, hi).slice(0, 3);
+        const pitch = pool[Math.floor(rand() * pool.length)] ?? prev.notes[0];
+        const id = newEventId(source, taken);
+        taken.add(id);
+        notes.push({ id, step: s, len, vel: Math.round(Math.min(1, vel * 0.9) * 1e3) / 1e3, accent: false, notes: [pitch] });
+        notes.sort((a, b) => a.step - b.step);
+      }
+    }
+    const v = Math.max(0, Math.min(1, settings.variation));
+    notes = notes.map((e) => {
+      const roll = rand();
+      const dir = rand() < 0.5 ? -1 : 1;
+      const size = rand() < 0.7 ? 1 : 2;
+      if (!free(e) || roll >= v) return e;
+      const moved = e.notes.map((p) => {
+        if (settings.chordAware) {
+          const pool2 = nearest(chordPcs, p, lo, hi).filter((q) => q !== p);
+          const side = pool2.filter((q) => Math.sign(q - p) === dir);
+          return side[0] ?? pool2[0] ?? p;
+        }
+        const pool = nearest(scale, p, Math.max(lo, p - 7), Math.min(hi, p + 7)).filter((q) => Math.sign(q - p) === dir);
+        return pool[size - 1] ?? pool[0] ?? p;
+      });
+      return { ...e, notes: [...new Set(moved)] };
+    });
+    notes = notes.map((e) => {
+      if (locked.has(e.id)) return e;
+      const out = e.notes.map((p) => {
+        let q = shift ? fold(p + shift, lo, hi) : p;
+        if (settings.scaleLock && scale.length) q = fold(snap(q, scale), lo, hi);
+        return Math.max(0, Math.min(127, q));
+      });
+      return { ...e, notes: [...new Set(out)] };
+    });
+    result.push(...notes);
+  }
+  return revise(source, [...outside, ...result], {
+    kind: "melody",
+    generator: MELODY_GENERATOR,
+    seed: settings.seed,
+    density: settings.density,
+    variation: settings.variation,
+    octave: settings.octave,
+    scaleLock: settings.scaleLock,
+    chordAware: settings.chordAware,
+    scope: { from: settings.from, to: settings.to },
+    sourceRevision: source.revision
+  });
+}
 export {
   ARRANGEMENT_FORMAT,
   ARRANGEMENT_MAX_SECONDS,
@@ -2697,35 +3182,51 @@ export {
   ARRANGEMENT_VERSION,
   ArrangementEditor,
   DEFAULT_ARRANGEMENT_RENDER,
+  DEFAULT_MELODY,
   DEFAULT_RENDER,
+  HARMONY_LANES,
+  KEY_NAMES,
+  LENGTHS,
   MAX_BARS,
+  MELODY_GENERATOR,
+  MELODY_LANES,
+  PRESETS,
   RENDERER_VERSION,
+  SCALE_IDS,
   SCENE_SLOTS2 as SCENE_SLOTS,
   SNAPS,
   STEPS_PER_BAR2 as STEPS_PER_BAR,
   applyProject,
   canonical,
+  chordAt,
+  chordName,
   compileArrangement,
   compileForRender,
   contentHash,
   describeArrangementEvent,
+  describe as describeHarmony,
   emptyArrangement,
   estimateArrangement,
   eventName,
   exportArrangement,
   formatDuration,
+  generateMelody,
+  harmonyChange,
   kindGrid,
   landingOf,
   migrateProject,
   onGrid,
   openArrangementText,
+  originalHarmony,
   placeLabel,
   projectFromTrack,
+  readHarmony,
   readSnapshot,
   renderArrangement,
   renderContext,
   renderProject,
   resolvedArrangement,
+  roman,
   sceneChanges,
   snapAt,
   snapshotOf,
@@ -2735,5 +3236,8 @@ export {
   validate as validateArrangement,
   validateArrangementShape,
   wavHeader,
-  withFillStyles
+  withFillStyles,
+  withHarmony,
+  withLength,
+  withPreset
 };

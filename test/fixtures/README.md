@@ -16,9 +16,10 @@ ffmpeg -f lavfi -i "flite=text='Clear narration should remain easy to understand
 
 | File | What it is |
 |---|---|
-| `project-v3.bckgrnd.json` | A stored v3 snapshot (the Night 6 edited release fixture). Opens as v4, every scene `crash: false`. |
+| `project-v3.bckgrnd.json` | A stored v3 snapshot (the Night 6 edited release fixture). Opens as v5, every scene `crash: false`. |
 | `project-v4-crash.bckgrnd.json` | The same music saved as v4 with the Drop scene's crash on (revision 8). |
-| `project-v5.bckgrnd.json` | The v4 file claiming version 5. Must be refused. |
+| `project-v5-harmony.bckgrnd.json` | Warehouse in D minor, i iv VI v (Night 16): the song's `harmony` and every note lane it moved, made by the shared runtime's `withHarmony` (revision 9). |
+| `project-v6.bckgrnd.json` | The v4 file claiming version 6. Must be refused. |
 
 They name the vendored warehouse track by content hash. After a sync that changes the
 library, `node scripts/stamp-project-fixtures.mjs` re-stamps `source.sha256` and

@@ -15,3 +15,7 @@ export { ArrangementEditor, emptyArrangement, openArrangementText, exportArrange
 export type { Conflict as ArrangementConflict, Result as ArrangementEditResult, InsertProps, InsertKind, UpdateProps, Snap, SceneSlot, SceneChange, Opened as OpenedArrangement, SceneEvent, FillEvent, RiseEvent, RepeatEvent, } from './arrangement.js';
 export { withFillStyles } from './fills.js';
 export { stepsToSeconds } from './arrangement-playback.js';
+export { withHarmony, harmonyChange, originalHarmony, readHarmony, describe as describeHarmony, chordName, roman, withLength, withPreset, chordAt, KEY_NAMES, SCALE_IDS, LENGTHS, PRESETS, HARMONY_LANES, } from './harmony.js';
+export type { Harmony, ScaleId, Preset as HarmonyPreset } from './harmony.js';
+export { generateMelody, DEFAULT_MELODY, MELODY_GENERATOR, MELODY_LANES } from './melody.js';
+export type { MelodySettings } from './melody.js';

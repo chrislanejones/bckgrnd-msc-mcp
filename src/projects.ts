@@ -41,7 +41,7 @@ export async function loadProject(projectPath: string) {
   const library = JSON.parse(readFileSync(new URL('library/index.json', vendor), 'utf8')) as { tracks: TrackSummary[] };
   let source: TrackArrangement | undefined;
   const raw: unknown = JSON.parse(readFileSync(projectPath, 'utf8'));
-  // The shared runtime reads v1-v4 exactly as the app does (older versions migrate
+  // The shared runtime reads v1-v5 exactly as the app does (older versions migrate
   // in memory, v3 scenes gain crash: false) and refuses anything newer. The file
   // itself is never rewritten.
   const snapshot = await readSnapshot(raw, library.tracks, async (id) => {

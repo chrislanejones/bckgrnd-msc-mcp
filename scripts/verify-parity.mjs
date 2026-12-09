@@ -78,7 +78,7 @@ async function renderMcp(job) {
 }
 
 const tracks = JSON.parse(readFileSync(join(bundles.app.library, 'index.json'), 'utf8')).tracks.map((t) => t.id);
-const files = ['test/fixtures/project-v3.bckgrnd.json', 'test/fixtures/project-v4-crash.bckgrnd.json', 'vendor/fixtures/release/edited.bckgrnd.json', 'vendor/fixtures/release/silent.bckgrnd.json'];
+const files = ['test/fixtures/project-v3.bckgrnd.json', 'test/fixtures/project-v4-crash.bckgrnd.json', 'test/fixtures/project-v5-harmony.bckgrnd.json', 'vendor/fixtures/release/edited.bckgrnd.json', 'vendor/fixtures/release/silent.bckgrnd.json'];
 const rows = [];
 let failed = 0;
 for (const sampleRate of [44100, 48000]) {
