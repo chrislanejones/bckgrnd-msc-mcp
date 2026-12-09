@@ -53,7 +53,8 @@ describe('the measured grid', () => {
       expect(grid.beatSamples, track.id).toBeGreaterThanOrEqual(nominal);
       expect(grid.beatSamples - nominal, track.id).toBeLessThan(8);
     }
-  });
+    // Renders every track's grid with the engine: 5-6 s on a busy CI runner, past vitest's 5 s default.
+  }, 30_000);
 
   it('drifts away from bpm arithmetic over a long take, which is why it is measured', () => {
     const rain = beatMap(findTrack('rain')!, 3600);
