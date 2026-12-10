@@ -2,7 +2,7 @@
 name: background-music
 description: Add background music to narration, podcasts, screen recordings or videos using the bckgrnd-msc MCP server. Compare short previews, reuse favorite settings, keep speech clear, and export audio or synchronized video. Use when someone asks to put music under a voice, add a beat to a recording, or improve a narrated MP3 or video.
 metadata:
-  version: "1.0.0-rc.2"
+  version: "1.0.0-rc.3"
 ---
 
 # Background music under a voice
@@ -19,7 +19,7 @@ processing is the default. Node 22+ runs the companion; ffmpeg and ffprobe are
 required for narration/video mixing, not standalone project WAV rendering.
 
 Project tools, arrangements, beat maps and the capability report are in the
-`1.0.0-rc.2` candidate, not the published `0.3.1` package below. Use the tested local
+`1.0.0-rc.3` candidate, not the published `0.3.1` package below. Use the tested local
 installation's absolute Node and `dist/index.js` paths from `bckgrnd_check_setup`
 or `--check`; do not claim an unpublished version can be installed from a
 registry. In T3 Code, add that stdio command with `claude mcp add` or
