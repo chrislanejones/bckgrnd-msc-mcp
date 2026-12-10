@@ -15,7 +15,7 @@ published** to npm, not deployed, not tagged. It pairs with the bckgrnd-msc
 | Engine | `9fa823f332f46033ae9bc8cb6c424391a936a4ed46ef36b09bcc5104cff6bec6` (unchanged from rc.1; rustc 1.98.1, wasm-pack 0.15.0, wasm-opt 132) |
 | Project / snapshot version | 5 / 1 (reads v1–v5, refuses v6+) |
 | Renderer | `project-renderer-1` |
-| Package archive | `bckgrnd-msc-mcp-1.0.0-rc.2.tgz`, SHA-256 `c11b8b0397d1444f6655d923c7d1ee3c150aac187a6944cca79357aec17b835d`, 579,812 bytes, 180 files |
+| Package archive | `bckgrnd-msc-mcp-1.0.0-rc.2.tgz`, SHA-256 `c11b8b0397d1444f6655d923c7d1ee3c150aac187a6944cca79357aec17b835d`, 579,812 bytes, 180 files, packed at `faba6e5`. A repack after this record (`9ab046c`) differs only in `README.md` (the changelog entry), so publishing packs a new archive with a new hash |
 
 ### What changed from rc.1
 
