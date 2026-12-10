@@ -135,7 +135,14 @@ Project outputs report measured render time, revision, build identity, duration,
 
 Latest release below. Full dated history → **[docs/Change-summary.md](docs/Change-summary.md)**.
 
-### v1.0.0-rc.2: 12-10-2026 (candidate, not published)
+### v1.0.0-rc.3: 12-10-2026 (candidate, not published)
+
+Replaces rc.2, which was never published. The vendored engine, contracts, library and
+runtime are byte-identical to rc.1's and rc.2's. Only the version and the app source
+changed (bckgrnd-msc `8def751`, build `34f3249c`). The app's rc.3 fixes a knob turned
+just after a Panic in a Rise, in a file the MCP doesn't vendor.
+
+### v1.0.0-rc.2: 12-10-2026 (candidate, superseded by rc.3)
 
 Replaces rc.1, which was never published. The vendored engine, contracts, library and
 runtime are byte-identical to rc.1's. Only the version and the app source changed
