@@ -31,7 +31,7 @@ CodeRabbit found that `docs/Getting-Started.md` was broken: a substitution with 
 match had put the candidate heading between every character (193 lines became 109,857),
 and the original guide was gone. It's rebuilt from `main` with the 0.4.0 section changed
 once into the 1.0 section. The packed `.tgz` ships no `docs/`, so the package and its
-checksum are unchanged. Also: the guide decodes the `--check` JSON (`jq -r`) before using
+checksum are unchanged. Also: the guide decodes the `--check` JSON (with Node, which it already needs) before using
 a connection command, and the release record publishes another rc with `--tag next`.
 typecheck, lint and vitest 105/105 pass after the fix.
 

@@ -146,9 +146,14 @@ node node_modules/bckgrnd-msc-mcp/dist/index.js --check
 
 The `--check` output ends with `connections`: the exact Node and `dist/index.js`
 paths for this install, already quoted. It's JSON, so take a command out decoded,
-not with its `\"` escapes: `node node_modules/bckgrnd-msc-mcp/dist/index.js --check | jq -r .connections.claude`
-(or `.connections.codex`). Use those, not `pnpm dlx`, which would fetch 0.3.1 from
-npm. Then connect one client.
+not with its `\"` escapes (swap `claude` for `codex` for Codex):
+
+```sh
+node node_modules/bckgrnd-msc-mcp/dist/index.js --check \
+  | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).connections.claude'
+```
+
+Use those, not `pnpm dlx`, which would fetch 0.3.1 from npm. Then connect one client.
 
 ### Claude Code
 
