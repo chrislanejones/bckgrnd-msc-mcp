@@ -1,6 +1,19 @@
 # Change Summary
 
-## v1.0.0-rc.1: 12-09-2026 (release candidate, not published)
+## v1.0.0-rc.2: 12-10-2026 (release candidate, not published)
+
+Pairs with the bckgrnd-msc `1.0.0-rc.2` candidate (Night 20). Not on npm. The gates are in
+[the 1.0 record](Release-1.0.md).
+
+- Version 1.0.0-rc.2 in the package, the skill, the tools table and the install guide.
+- Synced from bckgrnd-msc `7310383` (build `9910b320`). Only `SOURCE.json` differs from
+  rc.1's bundle. The engine hash (`9fa823f3…`), contracts, library and shared runtime are
+  unchanged (`diff -rq` against the rc.1 bundle shows only `SOURCE.json`), and parity is
+  58/58 byte-identical.
+- The app's two rc.2 fixes are in files the MCP doesn't vendor: the Rise knob
+  (`engine.ts`, `instrument.ts`) and the desktop package exclusions.
+
+## v1.0.0-rc.1: 12-09-2026 (release candidate, superseded by rc.2)
 
 Everything under "Unreleased" below, and 0.4.0-rc.2, gathered for 1.0. Pairs with the
 bckgrnd-msc 1.0 candidate. Not on npm; publishing waits on the owner's approval and

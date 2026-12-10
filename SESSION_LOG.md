@@ -1,3 +1,35 @@
+# Session log: Night 20, release candidate 1.0.0-rc.2 (12-10-2026)
+
+Branch `claude/intelligent-babbage-3cl0xt`, from `main` `fe43a6f`. The app branch of the same
+name holds the app's rc.2 (`7310383`). Record: [docs/Release-1.0.md](docs/Release-1.0.md).
+Not published, not tagged. Feature freeze.
+
+## Work
+
+| Commit | Change |
+|---|---|
+| `91a98dd` | Version 1.0.0-rc.2 (package, skill, tools table, install guide, README), synced from app `36a576d` |
+| `faba6e5` | Synced from app `7310383`, the final rc.2 commit. Only `SOURCE.json` changed |
+| docs | Changelog, change summary, release record, this log |
+
+The app's rc.2 fixes (the Rise knob and the desktop package contents) are in files the MCP doesn't
+vendor. The vendored bundle differs from rc.1's only in `SOURCE.json`.
+
+## Gates
+
+| Gate | Result |
+|---|---|
+| resync `--expect-commit 7310383` | pass |
+| typecheck, lint | pass |
+| vitest | **105/105** |
+| verify-parity (baseline `36a576d` bundle) | **58/58** byte-identical |
+| test:package | pass (fifteen tools) |
+| `--check` on the packed archive | 1.0.0-rc.2, `7310383`, `9910b320`, fifteen tools |
+| Claude Code client, same `project_path` for create, validate and render | **pass**: `slots_from` names the project (revision 7) each time; two renders identical (`31f16137…`); without a project, Warehouse's factory scenes |
+| Package archive | `c11b8b03…835d`, 579,812 bytes, 180 files, no secrets |
+| Listening | **not done** (no speakers in the session) |
+| Codex, T3 Code | not tested |
+
 # Session log: Night 19, the 1.0 release candidate (12-09-2026)
 
 Branch `claude/intelligent-babbage-3cl0xt`, from `main` `ea4f95c`. The app branch of the

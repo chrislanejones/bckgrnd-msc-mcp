@@ -135,7 +135,14 @@ Project outputs report measured render time, revision, build identity, duration,
 
 Latest release below. Full dated history → **[docs/Change-summary.md](docs/Change-summary.md)**.
 
-### v1.0.0-rc.1: 12-09-2026 (candidate, not published)
+### v1.0.0-rc.2: 12-10-2026 (candidate, not published)
+
+Replaces rc.1, which was never published. The vendored engine, contracts, library and
+runtime are byte-identical to rc.1's. Only the version and the app source changed
+(bckgrnd-msc `7310383`, build `9910b320`). The app's rc.2 fixes the Rise knob and the
+desktop package contents. Neither touches anything the MCP vendors.
+
+### v1.0.0-rc.1: 12-09-2026 (candidate, superseded by rc.2)
 
 Replaces the unpublished 0.4.0 candidates. Everything in 0.4.0-rc.2, plus five
 arrangement tools (create, validate, inspect, edit, render), project v5 (a
