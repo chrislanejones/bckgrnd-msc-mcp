@@ -61,7 +61,7 @@ round-trips through `JSON.parse`/`stringify`; the project render is 8.000 s.
 | Choose the version: `1.0.0` or another rc | `pnpm version 1.0.0 --no-git-tag-version`; update `docs/Tools.md`'s `server_version` row and the skill's `metadata.version` |
 | Swap the install pins | `@0.3.1` → the new version in README, Getting-Started, Workflows and the skill |
 | Merge this branch to `main` | GitHub |
-| Publish | `pnpm publish --access public` (runs every gate in `prepublishOnly`) |
+| Publish | `1.0.0`: `pnpm publish --access public`. Another rc: `pnpm publish --access public --tag next` (npm refuses a prerelease without a dist-tag, and `latest` must stay on a stable release). Both run every gate in `prepublishOnly` |
 | Tag and release | `v1.0.0` (or the rc) on the release commit; a GitHub release with the archive |
 | Deploy hosted, then check it | Vercel production, then `pnpm run test:hosted` |
 
