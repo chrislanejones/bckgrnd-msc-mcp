@@ -14,7 +14,7 @@ machine when you ask for it.
 
 ## 1.0 release candidate
 
-`1.0.0-rc.1` pairs with the bckgrnd-msc 1.0 candidate. It renders projects saved
+`1.0.0-rc.2` pairs with the bckgrnd-msc 1.0 candidate. It renders projects saved
 in the app (project versions 1 to 5; anything newer is refused by name) and
 composes, checks, edits and renders **arrangements**: music that changes over time
 instead of a loop, in the same `.json` the app's Arrangement drawer opens. Every
