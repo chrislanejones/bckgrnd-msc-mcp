@@ -25,6 +25,16 @@ Not published, not tagged.
 | Claude Code client, packed archive | **pass**: create → validate → inspect → edit → render ×2 (identical) → render a v3 project |
 | Listening | **not done** |
 
+## Review fixes (PR #11)
+
+CodeRabbit found that `docs/Getting-Started.md` was broken: a substitution with an empty
+match had put the candidate heading between every character (193 lines became 109,857),
+and the original guide was gone. It's rebuilt from `main` with the 0.4.0 section changed
+once into the 1.0 section. The packed `.tgz` ships no `docs/`, so the package and its
+checksum are unchanged. Also: the guide decodes the `--check` JSON (`jq -r`) before using
+a connection command, and the release record publishes another rc with `--tag next`.
+typecheck, lint and vitest 105/105 pass after the fix.
+
 # Session log: Night 16, project v5 and the song's harmony (12-08-2026)
 
 Branch `claude/modest-planck-s94dej`, stacked on `claude/busy-brown-c1zyyb` (PR #6). The app
