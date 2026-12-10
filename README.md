@@ -12,18 +12,18 @@ engine. This server runs that same engine, compiled to **WebAssembly**, in Node.
 samples, no streaming service, no licensing questions. The music is made on your
 machine when you ask for it.
 
-## 0.4.0 release candidate
+## 1.0 release candidate
 
-`0.4.0-rc.2` renders projects saved in the bckgrnd-msc app, not just its stock
-tracks. `bckgrnd_validate_project` checks a saved `.bckgrnd.json` file and
-`bckgrnd_render_project` renders it with the same code the app uses, so the WAV
-matches the app's export byte for byte. A project can also go under a narration.
-It reads project versions 1 to 4 and refuses anything newer. `bckgrnd_beat_map`
-gives the exact time of every beat. `bckgrnd_check_setup` now says what the
-install can do, so an agent doesn't have to guess.
+`1.0.0-rc.1` pairs with the bckgrnd-msc 1.0 candidate. It renders projects saved
+in the app (project versions 1 to 5; anything newer is refused by name) and
+composes, checks, edits and renders **arrangements**: music that changes over time
+instead of a loop, in the same `.json` the app's Arrangement drawer opens. Every
+render runs the app's own engine and renderer, so it matches the app's export
+byte for byte. `bckgrnd_beat_map` gives the exact time of every beat, and
+`bckgrnd_check_setup` says what the install can do.
 
 **It isn't on npm yet**; the commands below still install 0.3.1.
-[Install the candidate](docs/Getting-Started.md#the-040-release-candidate) from
+[Install the candidate](docs/Getting-Started.md#the-10-release-candidate) from
 its packed archive.
 
 ## Quick start
@@ -135,15 +135,19 @@ Project outputs report measured render time, revision, build identity, duration,
 
 Latest release below. Full dated history → **[docs/Change-summary.md](docs/Change-summary.md)**.
 
-### v0.4.0-rc.2: 11-25-2026 (candidate, not published)
+### v1.0.0-rc.1: 12-09-2026 (candidate, not published)
 
-Saved projects from the bckgrnd-msc app: validate them, render them to WAV and
-mix them under a narration. Project versions 1 to 4 read the way the app reads
-them, and the app's own renderer runs here, so stock tracks and saved projects
-come out byte-identical to the app at 44.1 and 48 kHz. Beat maps, two hip-hop
-tracks (twenty in all) and a setup check that reports versions, the build and
-which features are supported. Every v0.3.1 call still works the same. Engine,
-library and renderer from bckgrnd-msc `c57013d`.
+Replaces the unpublished 0.4.0 candidates. Everything in 0.4.0-rc.2, plus five
+arrangement tools (create, validate, inspect, edit, render), project v5 (a
+song's harmony) and arrangement scenes that play their own pattern lanes, as
+the app does. Fifteen local tools; the hosted server is unchanged at five.
+Every v0.3.1 call still works the same. Engine, library and renderer from
+bckgrnd-msc `08329d3`.
+
+### v0.4.0-rc.2: 11-25-2026 (candidate, never published)
+
+Saved projects (v1 to 4), beat maps, two hip-hop tracks and the setup check.
+Folded into 1.0.0-rc.1.
 
 ### v0.3.1: 10-31-2026
 
@@ -181,4 +185,5 @@ come out at the same level. The `background-music` skill matches tracks to conte
 MIT
 
 Release evidence: [Night 6 record](docs/Night6-Release.md) and the
-[0.4.0 release candidate record](docs/Release-0.4.0.md).
+[0.4.0 release candidate record](docs/Release-0.4.0.md) and the
+[1.0 release candidate record](docs/Release-1.0.md).

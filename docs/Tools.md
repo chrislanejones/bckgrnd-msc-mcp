@@ -12,14 +12,14 @@ and beat map) with upload/audio schemas instead of paths; see [Vercel hosting](V
 | `bckgrnd_mix_video` | yes | no | 0.3.0 |
 | `bckgrnd_presets` | yes | no | 0.3.0 |
 | `bckgrnd_check_setup` | yes | no | 0.3.0 |
-| `bckgrnd_beat_map` | yes | yes | 0.4.0 |
-| `bckgrnd_validate_project` | yes | no | 0.4.0 |
-| `bckgrnd_render_project` | yes | no | 0.4.0 |
-| `bckgrnd_create_arrangement` | yes | no | Night 15B |
-| `bckgrnd_validate_arrangement` | yes | no | Night 15B |
-| `bckgrnd_inspect_arrangement` | yes | no | Night 15B |
-| `bckgrnd_edit_arrangement` | yes | no | Night 15B |
-| `bckgrnd_render_arrangement` | yes | no | Night 15B |
+| `bckgrnd_beat_map` | yes | yes | 1.0.0 |
+| `bckgrnd_validate_project` | yes | no | 1.0.0 |
+| `bckgrnd_render_project` | yes | no | 1.0.0 |
+| `bckgrnd_create_arrangement` | yes | no | 1.0.0 |
+| `bckgrnd_validate_arrangement` | yes | no | 1.0.0 |
+| `bckgrnd_inspect_arrangement` | yes | no | 1.0.0 |
+| `bckgrnd_edit_arrangement` | yes | no | 1.0.0 |
+| `bckgrnd_render_arrangement` | yes | no | 1.0.0 |
 
 All paths are absolute. The server is started from a folder nobody
 picked, so a relative path would land somewhere surprising, and it refuses them
@@ -145,29 +145,29 @@ connections }` with specific diagnostic messages and installation commands.
 The CLI exposes the same check as `--check` or `doctor`, returning exit 0 when
 all checks pass and 1 otherwise. It never modifies client configuration.
 
-Since 0.4.0 it also says what this install can do, so an agent can look before
+Since 1.0.0 it also says what this install can do, so an agent can look before
 it passes an argument. Nothing in it is typed in by hand: versions come from
 `vendor/contracts/`, the build from `vendor/SOURCE.json`, the tracks and fill
 styles from `vendor/library/`, and the capability flags from the tools the
 server actually registers.
 
-| Field | Where it comes from | 0.4.0 value |
+| Field | Where it comes from | 1.0.0-rc.1 value |
 |---|---|---|
-| `server_version` | `package.json` | `0.4.0-rc.2` |
-| `project_version` | `contracts/project.schema.json` | 4 |
-| `readable_project_versions` | v1 up to `project_version` | `[1, 2, 3, 4]` |
+| `server_version` | `package.json` | `1.0.0-rc.1` |
+| `project_version` | `contracts/project.schema.json` | 5 |
+| `readable_project_versions` | v1 up to `project_version` | `[1, 2, 3, 4, 5]` |
 | `snapshot_version` | `contracts/snapshot.schema.json` | 1 |
 | `renderer` | the shared runtime | `project-renderer-1` |
-| `app_commit`, `build_id`, `bundle_dirty` | `SOURCE.json` | `c57013d…`, `9e747ff3…`, false |
+| `app_commit`, `build_id`, `bundle_dirty` | `SOURCE.json` | `08329d3…`, `404d8746…`, false |
 | `track_count`, `sections` | `library/index.json` | 20; EDM 6, Hip-hop 2, Lofi 6, Breaks 6 |
 | `stem_count`, `stems` | `contracts/parameters.json` | 8 |
-| `tools` | the registered tools | the ten above |
+| `tools` | the registered tools | the fifteen above |
 
 `capabilities` is a flag per feature. A flag is true only when a registered tool
 or argument provides it, so a future release that adds the argument turns it on
 without anyone editing a list.
 
-| Capability | 0.4.0 | Turns on when the server has |
+| Capability | 1.0.0 | Turns on when the server has |
 |---|---|---|
 | `project_rendering` | **true** | `bckgrnd_render_project` |
 | `beat_mapping` | **true** | `bckgrnd_beat_map` |
@@ -176,8 +176,8 @@ without anyone editing a list.
 | `individual_stem_volume` | false | a `stem_volumes` argument |
 | `scheduled_scene_launches` | false | a `scene_launches` argument |
 | `fill_style_rendering` | false | a `fill_style` argument |
-| `arrangement_rendering` | false | `bckgrnd_render_arrangement` (proposed, Night 15) |
-| `arrangement_editing` | false | `bckgrnd_create_arrangement` or `bckgrnd_edit_arrangement` (proposed, Night 15) |
+| `arrangement_rendering` | **true** | `bckgrnd_render_arrangement` |
+| `arrangement_editing` | **true** | `bckgrnd_create_arrangement` or `bckgrnd_edit_arrangement` |
 
 `engine_features` lists what the engine and contracts contain: the 17 mix and
 effect `parameters`, the per-stem `stem_parameters` (volume, send, muted, solo),

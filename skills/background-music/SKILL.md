@@ -2,7 +2,7 @@
 name: background-music
 description: Add background music to narration, podcasts, screen recordings or videos using the bckgrnd-msc MCP server. Compare short previews, reuse favorite settings, keep speech clear, and export audio or synchronized video. Use when someone asks to put music under a voice, add a beat to a recording, or improve a narrated MP3 or video.
 metadata:
-  version: "0.4.0-rc.2"
+  version: "1.0.0-rc.1"
 ---
 
 # Background music under a voice
@@ -18,8 +18,8 @@ Installing the skill adds instructions; connect the MCP separately. Local
 processing is the default. Node 22+ runs the companion; ffmpeg and ffprobe are
 required for narration/video mixing, not standalone project WAV rendering.
 
-Project tools, beat maps and the capability report are in the `0.4.0-rc.2`
-candidate, not the published `0.3.1` package below. Use the tested local
+Project tools, arrangements, beat maps and the capability report are in the
+`1.0.0-rc.1` candidate, not the published `0.3.1` package below. Use the tested local
 installation's absolute Node and `dist/index.js` paths from `bckgrnd_check_setup`
 or `--check`; do not claim an unpublished version can be installed from a
 registry. In T3 Code, add that stdio command with `claude mcp add` or
@@ -178,6 +178,12 @@ true:
    on Full"). An edit that would clash is refused whole; read them the reason.
 4. `bckgrnd_render_arrangement` for the WAV, or give them the `.json`: it opens
    in the app's arrangement drawer (Open) on the web, desktop or phone.
+
+If you created it from a `project_path`, pass that same `project_path` to
+`bckgrnd_validate_arrangement` and `bckgrnd_render_arrangement`. The
+arrangement file does not record it: without it they use the track's factory
+scenes and mix, not the project's scene slots and their patterns. Check
+`slots_from` in the result and tell the user which scenes played.
 
 Under speech, prefer `podcast` (no fills) and still mix with
 `bckgrnd_mix_under_voice` from the rendered WAV as `music_path`.

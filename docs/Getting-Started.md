@@ -132,21 +132,28 @@ Ask your agent: "list the bckgrnd-msc tracks." You should get twenty back (eight
 on 0.3.1, which predates the Hip-hop section). Then
 "render 30 seconds of Rain" should hand you a WAV path in a second or two.
 
-## The 0.4.0 release candidate
+## The 1.0 release candidate
 
-`0.4.0-rc.2` is not on npm. Until it is, install it from the packed archive (the
-`.tgz` attached to the draft GitHub release, or `pnpm pack` in a checkout of
-`night1/mcp-release-integration`) into a folder of its own:
+`1.0.0-rc.1` is not on npm. Until it is, install it from the packed archive (the
+`.tgz` from `pnpm pack` in a checkout of the release branch, or attached to a draft
+GitHub release) into a folder of its own:
 
 ```sh
-mkdir -p ~/.local/share/bckgrnd-msc/0.4.0-rc.2 && cd ~/.local/share/bckgrnd-msc/0.4.0-rc.2
-pnpm add /absolute/path/to/bckgrnd-msc-mcp-0.4.0-rc.2.tgz
+mkdir -p ~/.local/share/bckgrnd-msc/1.0.0-rc.1 && cd ~/.local/share/bckgrnd-msc/1.0.0-rc.1
+pnpm add /absolute/path/to/bckgrnd-msc-mcp-1.0.0-rc.1.tgz
 node node_modules/bckgrnd-msc-mcp/dist/index.js --check
 ```
 
 The `--check` output ends with `connections`: the exact Node and `dist/index.js`
-paths for this install, already quoted. Use those, not `pnpm dlx`, which would
-fetch 0.3.1 from npm. Then connect one client.
+paths for this install, already quoted. It's JSON, so take a command out decoded,
+not with its `\"` escapes (swap `claude` for `codex` for Codex):
+
+```sh
+node node_modules/bckgrnd-msc-mcp/dist/index.js --check \
+  | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).connections.claude'
+```
+
+Use those, not `pnpm dlx`, which would fetch 0.3.1 from npm. Then connect one client.
 
 ### Claude Code
 
@@ -155,8 +162,8 @@ claude mcp add bckgrnd-msc -- /absolute/path/to/node /absolute/path/to/dist/inde
 ```
 
 Start a new session and ask: "check the bckgrnd-msc setup." The answer should
-name `server_version 0.4.0-rc.2` and list `project_rendering` and `beat_mapping`
-as supported.
+name `server_version 1.0.0-rc.1` and list `project_rendering`, `beat_mapping`,
+`arrangement_rendering` and `arrangement_editing` as supported.
 
 ### Codex
 
@@ -172,7 +179,9 @@ uses, then start a new thread (or reconnect the provider) so it finds the new
 server. An existing thread keeps the server it started with. Check by calling
 `bckgrnd_check_setup` from the thread and reading `server_version`; then
 `bckgrnd_validate_project`, `bckgrnd_render_project` and `bckgrnd_mix_under_voice`
-on the same saved project. A terminal `--check` alone isn't a client test.
+on the same saved project, and `bckgrnd_create_arrangement` then
+`bckgrnd_render_arrangement` with that project's `project_path`. A terminal
+`--check` alone isn't a client test.
 
 Keep stdout for protocol messages; logs go to stderr. No network bridge is needed.
 
@@ -180,9 +189,10 @@ Keep stdout for protocol messages; logs go to stderr. No network bridge is neede
 
 | | Local (stdio) | Hosted (HTTP) |
 |---|---|---|
-| Tools | all ten | five: list, render, mix, preview, beat map |
+| Tools | all fifteen | five: list, render, mix, preview, beat map |
 | Narration | read from your disk, never uploaded | uploaded as base64, two minutes at most |
 | Saved projects | validate, render, mix | not available |
+| Arrangements | create, validate, inspect, edit, render | not available |
 | Video, presets, setup check | yes | no |
 | Capability report | `bckgrnd_check_setup` | not available; read the tool list |
 | Setup | you add it | you add it; agents never add or switch to it |
