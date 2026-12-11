@@ -134,13 +134,13 @@ on 0.3.1, which predates the Hip-hop section). Then
 
 ## The 1.0 release candidate
 
-`1.0.0-rc.1` is not on npm. Until it is, install it from the packed archive (the
+`1.0.0-rc.3` is not on npm. Until it is, install it from the packed archive (the
 `.tgz` from `pnpm pack` in a checkout of the release branch, or attached to a draft
 GitHub release) into a folder of its own:
 
 ```sh
-mkdir -p ~/.local/share/bckgrnd-msc/1.0.0-rc.1 && cd ~/.local/share/bckgrnd-msc/1.0.0-rc.1
-pnpm add /absolute/path/to/bckgrnd-msc-mcp-1.0.0-rc.1.tgz
+mkdir -p ~/.local/share/bckgrnd-msc/1.0.0-rc.3 && cd ~/.local/share/bckgrnd-msc/1.0.0-rc.3
+pnpm add /absolute/path/to/bckgrnd-msc-mcp-1.0.0-rc.3.tgz
 node node_modules/bckgrnd-msc-mcp/dist/index.js --check
 ```
 
@@ -162,7 +162,7 @@ claude mcp add bckgrnd-msc -- /absolute/path/to/node /absolute/path/to/dist/inde
 ```
 
 Start a new session and ask: "check the bckgrnd-msc setup." The answer should
-name `server_version 1.0.0-rc.1` and list `project_rendering`, `beat_mapping`,
+name `server_version 1.0.0-rc.3` and list `project_rendering`, `beat_mapping`,
 `arrangement_rendering` and `arrangement_editing` as supported.
 
 ### Codex
