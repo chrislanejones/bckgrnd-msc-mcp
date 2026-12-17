@@ -25,8 +25,9 @@ ask their AI assistant for it than dig through stock music libraries.
   the projects and arrangements they made in the app, and get the same file the app's own
   export gives.
 
-**The music is made on your machine** by the same Rust engine the app runs. Your narration
-stays local unless you use the hosted server, which takes short uploaded audio.
+**With the local server, the music is made on your machine** by the same Rust engine the
+app runs, and your narration stays there. The hosted server makes the music on Vercel and
+takes short uploaded audio.
 
 [Get started](docs/Getting-Started.md) · [Workflow examples](docs/Workflows.md)
 
