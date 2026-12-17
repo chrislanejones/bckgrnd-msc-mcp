@@ -1427,9 +1427,10 @@ function applyProject(engine, snapshot, source) {
   engine.set_bpm(p.params["transport.bpm"]);
   engine.set_swing(p.params["transport.swing"]);
   engine.set_master(p.params["master.level"]);
-  if (p.dynamics) {
-    if (!engine.set_dynamics) throw new Error("This engine has no mix bus compressor; the project needs one (version 1.1).");
-    if (!engine.set_dynamics(dynamicsVector(p.dynamics))) throw new Error("Engine rejected the project's compressor settings.");
+  if (engine.set_dynamics) {
+    if (!engine.set_dynamics(dynamicsVector(dynamicsOf(p)))) throw new Error("Engine rejected the project's compressor settings.");
+  } else if (p.dynamics) {
+    throw new Error("This engine has no mix bus compressor; the project needs one (version 1.1).");
   }
   if (engine.queue_scene(1, 0, sceneVector(p)) !== 0) throw new Error("Engine rejected project mix settings.");
   const lanes = LANE_IDS.flatMap((l) => p.patterns[l] ? [p.patterns[l]] : []);
