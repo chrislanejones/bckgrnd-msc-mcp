@@ -5,9 +5,9 @@
 Pairs with bckgrnd-msc's 1.1 branch `claude/night23-mix-bus-compression`. Not on npm; the
 package version stays 1.0.0-rc.3, and nothing here is part of the 1.0 candidate.
 
-- Synced with `pnpm run resync` from bckgrnd-msc `79c88f3` (build `fff56669`, clean tree),
+- Synced with `pnpm run resync` from bckgrnd-msc `bc49f44` (build `73943d85`, clean tree),
   after the app's review fixes (first synced from `281b8d2`): the mix bus compressor stage
-  in the engine (`2118b388…`, was `9fa823f3…`),
+  in the engine (`0a19961f…`, was `9fa823f3…`),
   `contracts/dynamics.json`, project version 6 and the shared runtime's `dynamics` readers.
 - Project files: v1–v6 read, v7 and newer refused by name, files never rewritten. A v6
   project may carry `dynamics` (project-global; ADR-037 in the app, draft); the MCP renders
