@@ -438,6 +438,14 @@ export class Engine {
     set_bands(low: number, mid: number, high: number): void;
     set_bpm(bpm: number): void;
     /**
+     * The mix bus compressor (Night 23): enabled (0 or 1), threshold dB, ratio, attack
+     * ms, release ms, knee dB, makeup dB, mix 0..1, in that order
+     * (`contracts/dynamics.json` `vector`). Returns false, changing nothing, unless all
+     * eight are finite and in range. Project-global: kept across track loads, scenes,
+     * builds, Stop and Panic. Stop and Panic clear its detector, not its setting.
+     */
+    set_dynamics(values: Float32Array): boolean;
+    /**
      * The latched echo throw (the older UI toggle). Kept alongside the Echo Throw
      * gesture: the throw is engaged while this is on or any Echo Throw is held.
      * Deprecated compatibility latch. New hosts use tokened gestures. Kept for
@@ -526,6 +534,12 @@ export class Engine {
     set_width(width: number): void;
     stop(): void;
     /**
+     * The deepest gain reduction the mix bus compressor applied since the last call,
+     * in dB (0 or negative), or NaN if it did not run (bypassed). For the meter, read
+     * at telemetry rate; it does not allocate.
+     */
+    take_dynamics_reduction(): number;
+    /**
      * Move waiting events into `out`, five numbers each (`[kind, request id, a, b,
      * serial]`, [`scene::EVENT_WIDTH`]), oldest first. Returns how many were moved; any
      * that did not fit stay queued.
@@ -600,6 +614,7 @@ export interface InitOutput {
     readonly engine_scratch_start: (a: number) => void;
     readonly engine_set_bands: (a: number, b: number, c: number, d: number) => void;
     readonly engine_set_bpm: (a: number, b: number) => void;
+    readonly engine_set_dynamics: (a: number, b: number, c: number) => number;
     readonly engine_set_echo: (a: number, b: number) => void;
     readonly engine_set_echo_feedback: (a: number, b: number) => void;
     readonly engine_set_echo_return: (a: number, b: number) => void;
@@ -623,6 +638,7 @@ export interface InitOutput {
     readonly engine_set_volume_index: (a: number, b: number, c: number) => void;
     readonly engine_set_width: (a: number, b: number) => void;
     readonly engine_stop: (a: number) => void;
+    readonly engine_take_dynamics_reduction: (a: number) => number;
     readonly engine_take_events_into: (a: number, b: number, c: number, d: any) => number;
     readonly engine_visual_step: (a: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;

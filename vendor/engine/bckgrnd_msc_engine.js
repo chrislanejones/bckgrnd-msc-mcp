@@ -812,6 +812,21 @@ export class Engine {
         wasm.engine_set_bpm(this.__wbg_ptr, bpm);
     }
     /**
+     * The mix bus compressor (Night 23): enabled (0 or 1), threshold dB, ratio, attack
+     * ms, release ms, knee dB, makeup dB, mix 0..1, in that order
+     * (`contracts/dynamics.json` `vector`). Returns false, changing nothing, unless all
+     * eight are finite and in range. Project-global: kept across track loads, scenes,
+     * builds, Stop and Panic. Stop and Panic clear its detector, not its setting.
+     * @param {Float32Array} values
+     * @returns {boolean}
+     */
+    set_dynamics(values) {
+        const ptr0 = passArrayF32ToWasm0(values, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.engine_set_dynamics(this.__wbg_ptr, ptr0, len0);
+        return ret !== 0;
+    }
+    /**
      * The latched echo throw (the older UI toggle). Kept alongside the Echo Throw
      * gesture: the throw is engaged while this is on or any Echo Throw is held.
      * Deprecated compatibility latch. New hosts use tokened gestures. Kept for
@@ -990,6 +1005,16 @@ export class Engine {
     }
     stop() {
         wasm.engine_stop(this.__wbg_ptr);
+    }
+    /**
+     * The deepest gain reduction the mix bus compressor applied since the last call,
+     * in dB (0 or negative), or NaN if it did not run (bypassed). For the meter, read
+     * at telemetry rate; it does not allocate.
+     * @returns {number}
+     */
+    take_dynamics_reduction() {
+        const ret = wasm.engine_take_dynamics_reduction(this.__wbg_ptr);
+        return ret;
     }
     /**
      * Move waiting events into `out`, five numbers each (`[kind, request id, a, b,

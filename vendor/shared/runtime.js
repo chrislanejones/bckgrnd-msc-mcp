@@ -974,9 +974,83 @@ function withHarmony(project, track, next) {
   return out;
 }
 
+// contracts/dynamics.json
+var dynamics_default = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  $comment: "The mix bus compressor (version 1.1, ADR-037, docs/NIGHT23_SPEC.md). One project-global stage on the master, after the EQ and tape filter and before the master level and the output limiter. Not part of any scene, take or arrangement event. A project carries `dynamics` (project version 6) only when it differs from `default`; a project without it is bypassed and renders exactly as before. `vector` is the order of the engine's `set_dynamics` values (enabled as 0 or 1). Readers refuse a `dynamics` that is missing a key, carries an unknown one, or holds a value that is not finite or is outside its range: nothing is clamped. Read by frontend/lib/dynamics.ts, App\\Support\\Project\\Dynamics, engine-core/tests/dynamics_contract.rs and the MCP.",
+  contract: "bckgrnd-msc/dynamics",
+  version: 1,
+  scope: "project",
+  engine: "dynamics",
+  vector: ["enabled", "thresholdDb", "ratio", "attackMs", "releaseMs", "kneeDb", "makeupDb", "mix"],
+  parameters: [
+    { id: "enabled", label: "Compressor", kind: "toggle", default: false },
+    { id: "thresholdDb", label: "Threshold", kind: "continuous", min: -60, max: 0, step: 0.5, default: -18, unit: "dB", taper: "linear" },
+    { id: "ratio", label: "Ratio", kind: "continuous", min: 1, max: 20, step: 0.1, default: 2, unit: "ratio", taper: "log" },
+    { id: "attackMs", label: "Attack", kind: "continuous", min: 0.1, max: 100, step: 0.1, default: 12, unit: "ms", taper: "log" },
+    { id: "releaseMs", label: "Release", kind: "continuous", min: 20, max: 1e3, step: 1, default: 140, unit: "ms", taper: "log" },
+    { id: "kneeDb", label: "Knee", kind: "continuous", min: 0, max: 12, step: 0.5, default: 6, unit: "dB", taper: "linear" },
+    { id: "makeupDb", label: "Makeup", kind: "continuous", min: 0, max: 12, step: 0.5, default: 0, unit: "dB", taper: "linear" },
+    { id: "mix", label: "Mix", kind: "continuous", min: 0, max: 1, step: 0.01, default: 1, unit: "ratio", taper: "linear" }
+  ],
+  default: { enabled: false, thresholdDb: -18, ratio: 2, attackMs: 12, releaseMs: 140, kneeDb: 6, makeupDb: 0, mix: 1 },
+  presets: [
+    { id: "gentle-glue", name: "Gentle Glue", values: { thresholdDb: -18, ratio: 2, attackMs: 12, releaseMs: 140, kneeDb: 6, makeupDb: 0, mix: 1 } },
+    { id: "punch", name: "Punch", values: { thresholdDb: -20, ratio: 4, attackMs: 25, releaseMs: 100, kneeDb: 6, makeupDb: 0, mix: 1 } },
+    { id: "parallel", name: "Parallel", values: { thresholdDb: -24, ratio: 4, attackMs: 8, releaseMs: 120, kneeDb: 6, makeupDb: 0, mix: 0.35 } },
+    { id: "podcast-bed", name: "Podcast Bed", values: { thresholdDb: -20, ratio: 2.5, attackMs: 15, releaseMs: 200, kneeDb: 6, makeupDb: 0, mix: 1 } }
+  ],
+  presetRule: "Picking a preset turns the compressor on and sets every value but `enabled` to the preset's, as one edit. Presets are starting points, not loudness targets: makeup stays 0 dB. Podcast Bed evens out a music bed; it does not duck under a voice (that is the MCP's job, outside the project).",
+  telemetry: "The engine reports the deepest gain reduction (dB, 0 or negative) since the last read, at the worklet's telemetry rate. A bypassed stage reports nothing (NaN), never 0 dB."
+};
+
+// frontend/lib/dynamics.ts
+var DYNAMICS_VECTOR = dynamics_default.vector;
+var DYNAMICS_DEFAULT = Object.freeze({ ...dynamics_default.default });
+var DYNAMICS_SPECS = dynamics_default.parameters.filter((p) => p.kind === "continuous");
+var DYNAMICS_PRESETS = dynamics_default.presets;
+var DYNAMICS_KEYS = DYNAMICS_VECTOR;
+var specs = new Map(DYNAMICS_SPECS.map((s) => [s.id, s]));
+var isObj3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+function readDynamics(raw) {
+  if (!isObj3(raw)) throw new Error("dynamics must be an object.");
+  const keys = Object.keys(raw);
+  const unknown = keys.filter((k) => !DYNAMICS_KEYS.includes(k));
+  if (unknown.length) throw new Error(`dynamics has an unknown key: ${unknown.sort()[0]}.`);
+  for (const k of DYNAMICS_KEYS) if (!(k in raw)) throw new Error(`dynamics is missing ${k}.`);
+  if (typeof raw.enabled !== "boolean") throw new Error("dynamics enabled must be true or false.");
+  const out = { enabled: raw.enabled };
+  for (const spec of DYNAMICS_SPECS) {
+    const v = raw[spec.id];
+    if (typeof v !== "number" || !Number.isFinite(v) || v < spec.min || v > spec.max) {
+      throw new Error(`dynamics ${spec.id} must be a number from ${spec.min} to ${spec.max}.`);
+    }
+    out[spec.id] = v;
+  }
+  return Object.fromEntries(DYNAMICS_KEYS.map((k) => [k, out[k]]));
+}
+function isDefaultDynamics(d) {
+  if (!d) return true;
+  return DYNAMICS_KEYS.every((k) => d[k] === DYNAMICS_DEFAULT[k]);
+}
+function dynamicsOf(project) {
+  return project.dynamics ? { ...project.dynamics } : { ...DYNAMICS_DEFAULT };
+}
+function dynamicsVector(d) {
+  return Float32Array.from(DYNAMICS_VECTOR.map((k) => k === "enabled" ? d.enabled ? 1 : 0 : d[k]));
+}
+function matchPreset(d) {
+  return DYNAMICS_PRESETS.find((p) => Object.keys(p.values).every((k) => p.values[k] === d[k])) ?? null;
+}
+function withPreset2(id) {
+  const preset = DYNAMICS_PRESETS.find((p) => p.id === id);
+  if (!preset) throw new Error(`No dynamics preset ${id}.`);
+  return { enabled: true, ...preset.values };
+}
+
 // frontend/lib/contract.ts
 var PROJECT_FORMAT = "bckgrnd-msc/project";
-var PROJECT_VERSION = 5;
+var PROJECT_VERSION = 6;
 var PARAMETERS = parameters_default.parameters;
 var STEMS = parameters_default.stems;
 var byId = new Map(PARAMETERS.map((p) => [p.id, p]));
@@ -1067,7 +1141,7 @@ function readScenes(raw, version = PROJECT_VERSION) {
   const fail2 = (why) => {
     throw new Error(`Scenes are malformed: ${why}`);
   };
-  if (!isObj3(raw) || !sameKeys(raw, ["slots"])) fail2('expected an object with only "slots"');
+  if (!isObj4(raw) || !sameKeys(raw, ["slots"])) fail2('expected an object with only "slots"');
   const slots = raw.slots;
   if (!Array.isArray(slots) || slots.length !== SCENE_SLOTS.length) fail2(`expected ${SCENE_SLOTS.length} slots`);
   const keys = ["slot", "name", "factory", "revision", "params", "stems", "patterns", ...version >= 4 ? ["crash"] : []];
@@ -1075,7 +1149,7 @@ function readScenes(raw, version = PROJECT_VERSION) {
   return {
     slots: slots.map((scene, i) => {
       const slot = SCENE_SLOTS[i];
-      if (!isObj3(scene)) fail2(`slot ${slot} is not an object`);
+      if (!isObj4(scene)) fail2(`slot ${slot} is not an object`);
       const sc = scene;
       const present = Object.keys(sc);
       const extra = present.filter((k) => !keys.includes(k));
@@ -1094,12 +1168,12 @@ function readScenes(raw, version = PROJECT_VERSION) {
         fail2(`slot ${slot} needs a whole-number revision of at least 1`);
       }
       const pats = sc.patterns;
-      const emptyPatterns = isObj3(pats) && Object.keys(pats).length === 0 || Array.isArray(pats) && pats.length === 0;
+      const emptyPatterns = isObj4(pats) && Object.keys(pats).length === 0 || Array.isArray(pats) && pats.length === 0;
       if (version < 3 && !emptyPatterns) fail2(`slot ${slot} refers to patterns, which this version does not support`);
       const patterns = version < 3 ? {} : readScenePatterns(pats, slot);
       if (version >= 4 && typeof sc.crash !== "boolean") fail2(`slot ${slot} crash must be true or false`);
       const crash = version >= 4 ? sc.crash : false;
-      if (!isObj3(sc.params) || !sameKeySet(sc.params, SCENE_PARAMS)) {
+      if (!isObj4(sc.params) || !sameKeySet(sc.params, SCENE_PARAMS)) {
         fail2(`slot ${slot} must hold exactly the scene parameters`);
       }
       const params = {};
@@ -1108,11 +1182,11 @@ function readScenes(raw, version = PROJECT_VERSION) {
         if (!inRange2(param(id), value)) fail2(`slot ${slot} has ${id} out of range`);
         params[id] = value;
       }
-      if (!isObj3(sc.stems) || !sameKeys(sc.stems, STEMS)) fail2(`slot ${slot} must hold every stem, in order`);
+      if (!isObj4(sc.stems) || !sameKeys(sc.stems, STEMS)) fail2(`slot ${slot} must hold every stem, in order`);
       const stems = {};
       for (const id of STEMS) {
         const entry = sc.stems[id];
-        if (!isObj3(entry) || !sameKeys(entry, ["volume", "send", "muted", "solo"])) {
+        if (!isObj4(entry) || !sameKeys(entry, ["volume", "send", "muted", "solo"])) {
           fail2(`slot ${slot} stem ${id} must have volume, send, muted and solo`);
         }
         const e = entry;
@@ -1150,10 +1224,10 @@ function clamp(spec, value, fallback) {
   }
   return Math.min(spec.max ?? n, Math.max(spec.min ?? n, n));
 }
-var isObj3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-var isEmptyMap2 = (v) => isObj3(v) && Object.keys(v).length === 0 || Array.isArray(v) && v.length === 0;
+var isObj4 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var isEmptyMap2 = (v) => isObj4(v) && Object.keys(v).length === 0 || Array.isArray(v) && v.length === 0;
 function migrateProject(raw, lookup) {
-  if (!isObj3(raw)) throw new Error("A project must be a JSON object.");
+  if (!isObj4(raw)) throw new Error("A project must be a JSON object.");
   let doc = raw;
   if (!("format" in doc)) doc = fromLegacyPreset(doc);
   if (doc.format !== PROJECT_FORMAT) {
@@ -1175,16 +1249,17 @@ function migrateProject(raw, lookup) {
     throw new Error(`A version ${version} project cannot carry patterns.`);
   }
   if (version < 5 && "harmony" in doc) throw new Error(`A version ${version} project cannot carry harmony.`);
+  if (version < 6 && "dynamics" in doc) throw new Error(`A version ${version} project cannot carry dynamics.`);
   const track = lookup(String(doc.trackId ?? ""));
   if (!track) throw new Error(`Unknown track: ${String(doc.trackId ?? "")}`);
   const fresh = projectFromTrack(track);
-  const givenParams = isObj3(doc.params) ? doc.params : {};
+  const givenParams = isObj4(doc.params) ? doc.params : {};
   const params = {};
   for (const id of PROJECT_PARAMS) params[id] = clamp(param(id), givenParams[id], fresh.params[id]);
-  const givenStems = isObj3(doc.stems) ? doc.stems : {};
+  const givenStems = isObj4(doc.stems) ? doc.stems : {};
   const stems = {};
   for (const id of STEMS) {
-    const g = isObj3(givenStems[id]) ? givenStems[id] : {};
+    const g = isObj4(givenStems[id]) ? givenStems[id] : {};
     const volume = typeof g.volume === "number" ? g.volume : fresh.stems[id].volume;
     const send = typeof g.send === "number" && Number.isFinite(g.send) ? g.send : fresh.stems[id].send;
     stems[id] = {
@@ -1202,6 +1277,7 @@ function migrateProject(raw, lookup) {
     if (!originalHarmony(track.id)) throw new Error(`Track ${track.id} records no harmony, so a project for it cannot carry one.`);
     harmony = readHarmony(doc.harmony);
   }
+  const dynamics = version >= 6 && "dynamics" in doc ? readDynamics(doc.dynamics) : void 0;
   const out = {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
@@ -1229,13 +1305,14 @@ function migrateProject(raw, lookup) {
     patterns: out.patterns,
     locks: out.locks,
     scenes: out.scenes,
-    ...harmony !== void 0 ? { harmony } : {}
+    ...harmony !== void 0 ? { harmony } : {},
+    ...dynamics !== void 0 ? { dynamics } : {}
   };
 }
 function fromLegacyPreset(preset) {
-  const mix = isObj3(preset.mix) ? preset.mix : {};
-  const muted = isObj3(preset.muted) ? preset.muted : {};
-  const solo = isObj3(preset.solo) ? preset.solo : {};
+  const mix = isObj4(preset.mix) ? preset.mix : {};
+  const muted = isObj4(preset.muted) ? preset.muted : {};
+  const solo = isObj4(preset.solo) ? preset.solo : {};
   const stems = {};
   for (const id of STEMS) {
     const entry = {};
@@ -1266,7 +1343,8 @@ var OLDEST_SNAPSHOT_PROJECT = 3;
 function asCurrentVersion(project) {
   const p = project;
   if (!p || typeof p !== "object" || !Array.isArray(p.scenes?.slots)) return project;
-  if (p.version === 4 && !("harmony" in p)) return { ...p, version: PROJECT_VERSION };
+  if (p.version === 5 && !("dynamics" in p)) return { ...p, version: PROJECT_VERSION };
+  if (p.version === 4 && !("harmony" in p) && !("dynamics" in p)) return { ...p, version: PROJECT_VERSION };
   if (p.version !== 3) return project;
   return {
     ...p,
@@ -1349,6 +1427,10 @@ function applyProject(engine, snapshot, source) {
   engine.set_bpm(p.params["transport.bpm"]);
   engine.set_swing(p.params["transport.swing"]);
   engine.set_master(p.params["master.level"]);
+  if (p.dynamics) {
+    if (!engine.set_dynamics) throw new Error("This engine has no mix bus compressor; the project needs one (version 1.1).");
+    if (!engine.set_dynamics(dynamicsVector(p.dynamics))) throw new Error("Engine rejected the project's compressor settings.");
+  }
   if (engine.queue_scene(1, 0, sceneVector(p)) !== 0) throw new Error("Engine rejected project mix settings.");
   const lanes = LANE_IDS.flatMap((l) => p.patterns[l] ? [p.patterns[l]] : []);
   if (lanes.length && engine.queue_patterns(2, 0, 0, compileLanes(lanes)) !== 0) throw new Error("Engine rejected project patterns.");
@@ -3268,6 +3350,10 @@ export {
   DEFAULT_ARRANGEMENT_RENDER,
   DEFAULT_MELODY,
   DEFAULT_RENDER,
+  DYNAMICS_DEFAULT,
+  DYNAMICS_PRESETS,
+  DYNAMICS_SPECS,
+  DYNAMICS_VECTOR,
   HARMONY_LANES,
   KEY_NAMES,
   LENGTHS,
@@ -3289,6 +3375,8 @@ export {
   contentHash,
   describeArrangementEvent,
   describe as describeHarmony,
+  dynamicsOf,
+  dynamicsVector,
   emptyArrangement,
   estimateArrangement,
   eventName,
@@ -3296,14 +3384,17 @@ export {
   formatDuration,
   generateMelody,
   harmonyChange,
+  isDefaultDynamics,
   kindGrid,
   landingOf,
+  matchPreset,
   migrateProject,
   onGrid,
   openArrangementText,
   originalHarmony,
   placeLabel,
   projectFromTrack,
+  readDynamics,
   readHarmony,
   readSnapshot,
   renderArrangement,
@@ -3320,6 +3411,7 @@ export {
   validate as validateArrangement,
   validateArrangementShape,
   wavHeader,
+  withPreset2 as withDynamicsPreset,
   withFillStyles,
   withHarmony,
   withLength,

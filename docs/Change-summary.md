@@ -1,5 +1,28 @@
 # Change Summary
 
+## Unreleased: 1.1 development (Night 23, 12-16-2026; not release-ready until reviewed)
+
+Pairs with bckgrnd-msc's 1.1 branch `claude/night23-mix-bus-compression`. Not on npm; the
+package version stays 1.0.0-rc.3, and nothing here is part of the 1.0 candidate.
+
+- Synced with `pnpm run resync` from bckgrnd-msc `281b8d2` (build `52a8d768`, clean tree):
+  the mix bus compressor stage in the engine (`382ca5bb…`, was `9fa823f3…`),
+  `contracts/dynamics.json`, project version 6 and the shared runtime's `dynamics` readers.
+- Project files: v1–v6 read, v7 and newer refused by name, files never rewritten. A v6
+  project may carry `dynamics` (project-global; ADR-037 in the app, draft); the MCP renders
+  it through the same `applyProject()` as the app. v5 → v6 changes only the version, so
+  every 1.0 project renders the same bytes.
+- Fixtures: `project-v6.bckgrnd.json` (the refused future version) is now
+  `project-v7.bckgrnd.json`; `project-v6-dynamics.bckgrnd.json` is the v5 harmony song as
+  v6 with the Punch preset on.
+- Tests: version expectations move to 6; new tests read the v6 compressor exactly, render
+  it deterministically (off-but-set gives the same bytes as none), and refuse a malformed
+  or v5-carrying `dynamics`. 108/108.
+- Parity: the v6 compressor fixture joins the saved projects, 60/60 byte-identical (app,
+  MCP, and the rc.3 bundle for the 40 stock renders).
+- No new tool or tool input sets the compressor; `bckgrnd_mix_under_voice` keeps its own
+  ducking. A compressor input for the MCP's own renders would be a separate decision.
+
 ## v1.0.0-rc.3: 12-10-2026 (release candidate, not published)
 
 Pairs with the bckgrnd-msc `1.0.0-rc.3` candidate (Night 20, after review). Not on npm. The
