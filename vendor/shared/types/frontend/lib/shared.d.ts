@@ -19,3 +19,5 @@ export { withHarmony, harmonyChange, originalHarmony, readHarmony, describe as d
 export type { Harmony, ScaleId, Preset as HarmonyPreset } from './harmony.js';
 export { generateMelody, DEFAULT_MELODY, MELODY_GENERATOR, MELODY_LANES } from './melody.js';
 export type { MelodySettings } from './melody.js';
+export { readDynamics, dynamicsVector, dynamicsOf, isDefaultDynamics, matchPreset, withPreset as withDynamicsPreset, DYNAMICS_DEFAULT, DYNAMICS_PRESETS, DYNAMICS_SPECS, DYNAMICS_VECTOR, } from './dynamics.js';
+export type { Dynamics, DynamicsPreset } from './dynamics.js';

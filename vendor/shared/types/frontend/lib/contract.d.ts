@@ -12,8 +12,9 @@
 import { type Locks, type Patterns, type ScenePatterns } from './patterns.js';
 import type { StemId, TrackArrangement, TrackSummary } from './types.js';
 import { type Harmony } from './harmony.js';
+import { type Dynamics } from './dynamics.js';
 export declare const PROJECT_FORMAT = "bckgrnd-msc/project";
-export declare const PROJECT_VERSION = 5;
+export declare const PROJECT_VERSION = 6;
 type Option = {
     value: number;
     label: string;
@@ -133,6 +134,12 @@ export type Project = {
      * the chord editor shows and moves from next time.
      */
     harmony?: Harmony;
+    /**
+     * The mix bus compressor (version 6, ADR-037, `contracts/dynamics.json`). Project-
+     * global: no scene holds it. Absent means off at the default settings, and a writer
+     * leaves it out then, so an untouched project renders exactly as before.
+     */
+    dynamics?: Dynamics;
 };
 /**
  * One factory scene for a track, built from its recipe relative to the track's own
@@ -156,7 +163,8 @@ export declare function readScenes(raw: unknown, version?: number): Scenes;
 /**
  * Read any supported document into a complete current-version project.
  *
- * Accepts version 5; version 4 (no `harmony`, so the track's own: nothing changes);
+ * Accepts version 6; version 5 (no `dynamics`, so off: only `version` changes);
+ * version 4 (no `harmony`, so the track's own: nothing changes);
  * version 3 (every scene gains `crash: false`); version 2 (adds
  * empty `locks`); version 1 (adds the track's factory scenes, changing nothing else);
  * and a legacy preset (no `format`). Refuses an unknown
