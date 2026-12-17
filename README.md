@@ -12,6 +12,25 @@ engine. This server runs that same engine, compiled to **WebAssembly**, in Node.
 samples, no streaming service, no licensing questions. The music is made on your
 machine when you ask for it.
 
+## Who is this for?
+
+bckgrnd-msc-mcp is for people who have a voice and need music under it, and would rather
+ask their AI assistant for it than dig through stock music libraries.
+
+- **Podcasters, course makers and narrators** can hand over a narration and get back one
+  file with the music set under the voice and dipped while it talks.
+- **Video makers** can add music to a screen recording and keep the picture in sync, or
+  get the time of every beat to cut their edit to the music.
+- **People who use [bckgrnd-msc](https://github.com/chrislanejones/bckgrnd-msc)** can render
+  the projects and arrangements they made in the app, and get the same file the app's own
+  export gives.
+
+**With the local server, the music is made on your machine** by the same Rust engine the
+app runs, and your narration stays there. The hosted server makes the music on Vercel and
+takes short uploaded audio.
+
+[Get started](docs/Getting-Started.md) · [Workflow examples](docs/Workflows.md)
+
 ## 1.0 release candidate
 
 `1.0.0-rc.3` pairs with the bckgrnd-msc 1.0 candidate. It renders projects saved
