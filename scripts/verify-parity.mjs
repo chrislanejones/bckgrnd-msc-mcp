@@ -172,6 +172,67 @@ for (const { normalize_lufs, sweeps, ...job } of arrangementJobs) {
     console.log(`${same ? 'ok  ' : 'FAIL'}  ${String(sampleRate).padEnd(5)}  ${item.padEnd(46)} ${ref.frames} frames  peak ${ref.peak.toFixed(3)}  ${Object.entries(results).map(([k, r]) => `${k}=${r.sha256.slice(0, 12)}`).join(' ')}`);
   }
 }
+
+// Night 27: stems. The app's runtime and engine against bckgrnd_render_stems' files: a
+// project with everything on, and the arrangement with sweeps, normalized. One hash over
+// every file's name and bytes.
+const stemWorker = `
+const { workerData, parentPort } = require('node:worker_threads');
+const { readFileSync } = require('node:fs');
+const { createHash } = require('node:crypto');
+(async () => {
+  const { bundle, file, arrangement, settings } = workerData;
+  const rt = await import(bundle.runtime);
+  const { Engine, initSync } = await import(bundle.engineJs);
+  initSync({ module: readFileSync(bundle.wasm) });
+  const read = (id) => JSON.parse(readFileSync(bundle.library + '/' + id + '.json', 'utf8'));
+  let input;
+  if (arrangement) {
+    const lib = read(arrangement.track);
+    const snapshot = await rt.snapshotOf(rt.projectFromTrack(lib.track), lib.track, 'parity', 1);
+    input = { source: 'arrangement', input: { snapshot, source: lib.track, fillStyles: lib.fillStyles, beatFills: lib.beatFillStyles, arrangement }, settings };
+  } else {
+    let track;
+    const snapshot = await rt.readSnapshot(JSON.parse(readFileSync(file, 'utf8')), read('index').tracks, async (id) => (track = read(id).track));
+    input = { source: 'mix', snapshot, track, settings };
+  }
+  let parts = rt.STEM_LANES.map(() => []);
+  const r = await rt.renderStems(Engine, input, { chunk: (lane, pcm) => parts[lane].push(pcm), restart: () => { parts = rt.STEM_LANES.map(() => []); } });
+  const h = createHash('sha256');
+  for (const f of r.files) { h.update(f.id).update(f.header); for (const c of parts[f.lane]) h.update(c); }
+  parentPort.postMessage({ sha256: h.digest('hex'), frames: r.frames, peak: Math.max(...r.files.map((f) => f.peak)), stems: r.files.length });
+})().catch((e) => parentPort.postMessage({ error: e.message }));`;
+function renderStemsIn(name, job) {
+  const b = bundles[name];
+  const bundle = { runtime: pathToFileURL(b.runtime).href, engineJs: pathToFileURL(join(b.engine, 'bckgrnd_msc_engine.js')).href, wasm: join(b.engine, 'bckgrnd_msc_engine_bg.wasm'), library: b.library };
+  return new Promise((ok, fail) => {
+    const w = new Worker(stemWorker, { eval: true, workerData: { bundle, ...job } });
+    w.once('message', (m) => { void w.terminate(); if (m.error) fail(new Error(`${name}: ${m.error}`)); else ok(m); });
+    w.once('error', fail);
+  });
+}
+const sweptPath = join(folder, 'warehouse-corporate.arrangement.json');
+const stemJobs = [
+  { item: 'stems project-v7-sidechain', file: join(root, 'test/fixtures/project-v7-sidechain.bckgrnd.json') },
+  { item: 'stems arrangement warehouse + sweeps to -16', arrangement: JSON.parse(readFileSync(sweptPath, 'utf8')), normalize: { targetLufs: -16, truePeakDbtp: -1 } },
+];
+for (const { item, file, arrangement, normalize } of stemJobs) {
+  for (const sampleRate of [44100, 48000]) {
+    const mix = { startSeconds: 0, seconds: 10, fadeInSeconds: 0, fadeOutSeconds: 0.02, tailSeconds: 1, sampleRate };
+    const app = await renderStemsIn('app', { file, arrangement, settings: arrangement ? { sampleRate, tail: true, normalize } : mix });
+    const out = join(folder, `stems-${arrangement ? 'arrangement' : 'project'}-${sampleRate}`);
+    const r = await mcpClient.callTool({ name: 'bckgrnd_render_stems', arguments: { sample_rate: sampleRate, output_dir: out,
+      ...(arrangement ? { arrangement_path: sweptPath, normalize_lufs: normalize.targetLufs } : { project_path: file, seconds: mix.seconds, tail_seconds: mix.tailSeconds }) } });
+    if (r.isError) throw new Error(r.content[0].text);
+    const h = createHash('sha256');
+    for (const s of r.structuredContent.stems) h.update(s.id).update(readFileSync(s.path));
+    const mcp = { sha256: h.digest('hex'), frames: r.structuredContent.frames };
+    const same = app.sha256 === mcp.sha256 && app.frames === mcp.frames;
+    if (!same || !(app.peak > 0.01) || app.stems < 5) failed++;
+    rows.push({ item, rate: sampleRate, frames: app.frames, peak: Number(app.peak.toFixed(4)), sha256: app.sha256, identical: same, app: app.sha256.slice(0, 12), mcp: mcp.sha256.slice(0, 12) });
+    console.log(`${same ? 'ok  ' : 'FAIL'}  ${String(sampleRate).padEnd(5)}  ${item.padEnd(46)} ${app.frames} frames  ${app.stems} stems  app=${app.sha256.slice(0, 12)} mcp=${mcp.sha256.slice(0, 12)}`);
+  }
+}
 await mcpClient.close();
 
 const evidence = { app: { dir: app, commit: manifest.appCommit, buildId: manifest.buildId, engine: manifest.engine['bckgrnd_msc_engine_bg.wasm'] }, mcp: { commit: stamp.commit, buildId: stamp.buildId, engine: stamp.files['engine/bckgrnd_msc_engine_bg.wasm'] }, baseline, settings, rows };

@@ -189,7 +189,7 @@ Keep stdout for protocol messages; logs go to stderr. No network bridge is neede
 
 | | Local (stdio) | Hosted (HTTP) |
 |---|---|---|
-| Tools | all fifteen | five: list, render, mix, preview, beat map |
+| Tools | all sixteen | five: list, render, mix, preview, beat map |
 | Narration | read from your disk, never uploaded | uploaded as base64, two minutes at most |
 | Saved projects | validate, render, mix | not available |
 | Arrangements | create, validate, inspect, edit, render | not available |

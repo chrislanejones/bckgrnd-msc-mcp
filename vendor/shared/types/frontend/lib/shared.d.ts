@@ -27,3 +27,7 @@ export { checkNormalize, normalizeGainDb, LOUDNESS_TARGETS, LOUDNESS_LIMITS } fr
 export type { NormalizeSettings, LoudnessResult, LoudnessTarget, FileLoudness } from './loudness.js';
 export { SWEEP_TARGETS, sweepTarget, sweepText } from './sweeps.js';
 export type { SweepSpec } from './sweeps.js';
+export { renderStems, stemFileName, stemBytesUpTo, stemRefusal, STEM_RENDERER_VERSION } from './stem-renderer.js';
+export type { StemRenderInput, StemRenderOptions, StemRenderResult, StemFile } from './stem-renderer.js';
+export { STEM_LANES, STEM_FORMAT, STEM_MAX_SECONDS } from './stem-writer.js';
+export type { StemLane, StemChunk } from './stem-writer.js';

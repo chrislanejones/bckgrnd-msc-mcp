@@ -1003,6 +1003,17 @@ export class Engine {
         wasm.engine_set_solo_index(this.__wbg_ptr, index, solo);
     }
     /**
+     * Keep the stems of everything rendered from here on (`stems.rs`), or stop. For an
+     * offline render, before Play on a fresh engine: refused (false) while playing, since
+     * the echo and room already sounding belong to no one stem. Allocates.
+     * @param {boolean} on
+     * @returns {boolean}
+     */
+    set_stem_export(on) {
+        const ret = wasm.engine_set_stem_export(this.__wbg_ptr, on);
+        return ret !== 0;
+    }
+    /**
      * Hardware-style balance, 0..1: 0.5 (center) leaves both channels at unity,
      * lower fades the right channel, higher fades the left, and each end silences
      * the opposite side. The continuous form of [`Engine::set_stereo_mode`].
@@ -1040,6 +1051,19 @@ export class Engine {
      */
     set_width(width) {
         wasm.engine_set_width(this.__wbg_ptr, width);
+    }
+    /**
+     * The stems of the last [`Engine::process`] call (up to 512 frames), interleaved:
+     * per frame, per lane in `contracts/stems.json` order, left and right. Returns the
+     * frames written, 0 when no stem export is on.
+     * @param {Float32Array} out
+     * @returns {number}
+     */
+    stems_into(out) {
+        var ptr0 = passArrayF32ToWasm0(out, wasm.__wbindgen_malloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ret = wasm.engine_stems_into(this.__wbg_ptr, ptr0, len0, out);
+        return ret >>> 0;
     }
     stop() {
         wasm.engine_stop(this.__wbg_ptr);

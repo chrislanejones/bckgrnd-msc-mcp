@@ -1,5 +1,20 @@
 # Change Summary
 
+## Unreleased: 1.1 development (Night 27, 12-22-2026; not release-ready until reviewed)
+
+Stacked on Night 26 below. Not on npm, and not part of the 1.0 candidate.
+
+- Synced with `node scripts/sync-engine.mjs` from bckgrnd-msc `db86121` (build `19a90ce9`, clean
+  tree): stem export in the engine (`b8f4a2db…`, was `e22319ad…`), `contracts/stems.json` and the
+  shared stem renderer (ADR-041 in the app, draft). Project version stays 7, arrangements at 2.
+- New tool: `bckgrnd_render_stems` ([Tools](Tools.md#bckgrnd_render_stems)), a project or an arrangement
+  as one 24-bit WAV per stem, in step and adding up to the mix. Sixteen local tools. The hosted
+  server is unchanged at five.
+- `bckgrnd_check_setup` reports `stem_rendering`.
+- Existing renders are unchanged: byte-identical to Night 26's bundle.
+- `verify-parity` compares the app's stems with the tool's files. Vitest 125/125;
+  parity 74/74 byte-identical; the packed package passes over stdio.
+
 ## Unreleased: 1.1 development (Night 26, 12-22-2026; not release-ready until reviewed)
 
 Stacked on Night 25 below. Not on npm, and not part of the 1.0 candidate.

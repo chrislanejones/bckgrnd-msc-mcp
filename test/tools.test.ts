@@ -53,7 +53,7 @@ const hasFfmpeg = (() => {
 })();
 
 describe('the tool list', () => {
-  it('offers the fifteen tools', async () => {
+  it('offers the sixteen tools', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       'bckgrnd_beat_map',
@@ -68,6 +68,7 @@ describe('the tool list', () => {
       'bckgrnd_preview_tracks',
       'bckgrnd_render_arrangement',
       'bckgrnd_render_project',
+      'bckgrnd_render_stems',
       'bckgrnd_render_track',
       'bckgrnd_validate_arrangement',
       'bckgrnd_validate_project',

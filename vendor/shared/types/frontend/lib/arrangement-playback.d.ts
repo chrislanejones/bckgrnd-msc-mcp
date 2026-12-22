@@ -9,7 +9,7 @@
  */
 import { type Arrangement, type SceneSlot } from './arrangement.js';
 import type { Fill, TrackArrangement } from './types.js';
-import type { StemSettings } from './contract.js';
+import { type StemSettings } from './contract.js';
 import { type ScenePatterns } from './patterns.js';
 /** Numbers per cue (`CUE_WIDTH` in arrange.rs). */
 export declare const CUE_WIDTH = 8;
