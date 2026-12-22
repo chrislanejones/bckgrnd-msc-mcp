@@ -82,7 +82,7 @@ describe('bckgrnd_check_setup capabilities', () => {
       beat_fill_styles: ['classic', 'simple', 'busy', 'syncopated'],
       tracks_with_beat_fill_styles: 20,
       performance_take_version: 2,
-      arrangement_version: 1,
+      arrangement_version: 2,
       arrangement_offline_render: true,
     });
     expect(setup.engine_features.parameters).toContain('fx.reverbMix');

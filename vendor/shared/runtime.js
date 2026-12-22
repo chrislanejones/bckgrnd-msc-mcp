@@ -1012,10 +1012,10 @@ function projectSetting(name, contract) {
   const choices = contract.parameters.filter((p) => p.kind === "choice");
   const defaults = Object.freeze({ ...contract.default });
   const presets = contract.presets;
-  const byId2 = new Map(specs.map((s) => [s.id, s]));
+  const byId3 = new Map(specs.map((s) => [s.id, s]));
   const optionsOf = new Map(choices.map((c) => [c.id, c.options]));
   function spec(id) {
-    const found = byId2.get(id);
+    const found = byId3.get(id);
     if (!found) throw new Error(`unknown ${name} value: ${id}`);
     return found;
   }
@@ -1147,6 +1147,10 @@ function stemParam(id) {
   const spec = STEM_PARAMETERS.find((p) => p.id === id);
   if (!spec) throw new Error(`unknown stem parameter: ${id}`);
   return spec;
+}
+function stemRange(id) {
+  const spec = stemParam(id);
+  return { min: spec.min ?? 0, max: spec.max ?? 1, step: spec.step ?? 0.01 };
 }
 function defaultSend(stem) {
   return stemParam("send").defaults?.[stem] ?? 0;
@@ -1707,14 +1711,14 @@ async function renderPass(EngineClass, snapshot, source, settings, level2, write
 var arrangement_default = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
   $id: "https://bckgrnd-msc/contracts/arrangement.json",
-  $comment: "A working arrangement, version 1 (docs/ARRANGEMENT.md). An editable document made from a performance take (or started empty), never the take itself and never part of a project. Positions are steps from the arrangement's start (bar 1 beat 1 is 0) and never wrap. Linked pairs are one event: a Fill into is a fill with `into`, a Rise + Fill is a rise with `withFill`, a Beat Repeat is one span. Written and read by frontend/lib/arrangement.ts; kept to the JSON Schema subset frontend/lib/take-schema.ts validates. `initial`, `stemSettings` and `fillLength` are copied from contracts/performance.json (tools/check-arrangement.mjs keeps them equal).",
+  $comment: "A working arrangement, version 1 or 2 (docs/ARRANGEMENT.md). Version 2 (Night 26, ADR-040) adds the `sweep` event; a writer writes 2 only when there is one, so everything else still opens in 1.0, and a reader refuses a version 1 file that carries one. An editable document made from a performance take (or started empty), never the take itself and never part of a project. Positions are steps from the arrangement's start (bar 1 beat 1 is 0) and never wrap. Linked pairs are one event: a Fill into is a fill with `into`, a Rise + Fill is a rise with `withFill`, a Beat Repeat is one span. Written and read by frontend/lib/arrangement.ts; kept to the JSON Schema subset frontend/lib/take-schema.ts validates. `initial`, `stemSettings` and `fillLength` are copied from contracts/performance.json (tools/check-arrangement.mjs keeps them equal).",
   title: "bckgrnd-msc arrangement",
   type: "object",
   required: ["format", "version", "track", "bpm", "stepsPerBar", "lengthBars", "source", "createdAt", "events"],
   additionalProperties: false,
   properties: {
     format: { const: "bckgrnd-msc/arrangement" },
-    version: { const: 1 },
+    version: { enum: [1, 2], $comment: "2 when the arrangement has a sweep, else 1." },
     track: { type: "string" },
     bpm: { type: "number", minimum: 40, maximum: 200 },
     stepsPerBar: { const: 16 },
@@ -1753,7 +1757,8 @@ var arrangement_default = {
         { $ref: "#/$defs/scene" },
         { $ref: "#/$defs/fill" },
         { $ref: "#/$defs/rise" },
-        { $ref: "#/$defs/repeat" }
+        { $ref: "#/$defs/repeat" },
+        { $ref: "#/$defs/sweep" }
       ]
     },
     scene: {
@@ -1810,6 +1815,51 @@ var arrangement_default = {
         at: { $ref: "#/$defs/at" },
         division: { enum: [4, 8, 16] },
         length: { type: "integer", minimum: 1, $comment: "Steps held." }
+      }
+    },
+    sweep: {
+      $comment: "Version 2. One control moving in a straight line, in the control's own space, from `at` to exactly `to` at at + length. Without `from` it starts where the control is. Ranges are the target's in contracts/parameters.json, which a reader checks too. A cut, a solo and the echo time are switches: scenes set those.",
+      type: "object",
+      required: ["id", "kind", "at", "target", "length", "to"],
+      additionalProperties: false,
+      properties: {
+        id: { $ref: "#/$defs/id" },
+        kind: { const: "sweep" },
+        at: { $ref: "#/$defs/at" },
+        target: {
+          enum: [
+            "fx.filter",
+            "fx.filterQ",
+            "fx.low",
+            "fx.mid",
+            "fx.high",
+            "fx.echoFeedback",
+            "fx.echoReturn",
+            "fx.reverbMix",
+            "fx.reverbDecay",
+            "fx.width",
+            "fx.stereo",
+            "kick.volume",
+            "clap.volume",
+            "hats.volume",
+            "bass.volume",
+            "stab.volume",
+            "lead.volume",
+            "pad.volume",
+            "arp.volume",
+            "kick.send",
+            "clap.send",
+            "hats.send",
+            "bass.send",
+            "stab.send",
+            "lead.send",
+            "pad.send",
+            "arp.send"
+          ]
+        },
+        length: { type: "integer", minimum: 1, $comment: "Steps it takes; it ends at or before the arrangement's end." },
+        from: { type: "number", minimum: 0, maximum: 6 },
+        to: { type: "number", minimum: 0, maximum: 6 }
       }
     },
     stemSettings: {
@@ -2271,9 +2321,294 @@ function schemaValidator(schema) {
 }
 var validateTake = schemaValidator(performance_default);
 
+// frontend/lib/mappings.ts
+var clamp2 = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+var clamp01 = (v) => clamp2(v, 0, 1);
+function number(text) {
+  const m = text.replace(/−/g, "-").replace(",", ".").match(/-?\d*\.?\d+/);
+  if (!m) return null;
+  const n = Number(m[0]);
+  return Number.isFinite(n) ? n : null;
+}
+function signed2(n, digits) {
+  const text = Math.abs(n).toFixed(digits);
+  if (Number(text) === 0) return 0 .toFixed(digits);
+  return n < 0 ? `\u2212${text}` : `+${text}`;
+}
+function linear(min, max, opts) {
+  return {
+    min,
+    max,
+    toNorm: (v) => clamp01((v - min) / (max - min)),
+    fromNorm: (n) => min + clamp01(n) * (max - min),
+    keyStep: 0.01,
+    ...opts
+  };
+}
+function logarithmic(min, max, opts) {
+  const ratio = Math.log(max / min);
+  return {
+    min,
+    max,
+    toNorm: (v) => clamp01(Math.log(clamp2(v, min, max) / min) / ratio),
+    fromNorm: (n) => min * Math.exp(clamp01(n) * ratio),
+    keyStep: 0.01,
+    ...opts
+  };
+}
+function percent(max, opts = {}) {
+  return linear(0, max, {
+    format: (v) => ({ text: String(Math.round(v * 100)), unit: "%" }),
+    speak: (v) => `${Math.round(v * 100)} percent`,
+    parse: (t) => {
+      const n = number(t);
+      return n === null ? null : clamp2(n / 100, 0, max);
+    },
+    ...opts
+  });
+}
+var FILTER_LOW = 240;
+var FILTER_HIGH = 18e3;
+var FILTER_RATIO = Math.log(FILTER_HIGH / FILTER_LOW);
+function filterHz(open) {
+  return FILTER_LOW * Math.exp(clamp01(open) * FILTER_RATIO);
+}
+function hz(f) {
+  if (f >= 1e4) return { text: (f / 1e3).toFixed(0), unit: "kHz" };
+  if (f >= 1e3) return { text: (f / 1e3).toFixed(1), unit: "kHz" };
+  return { text: String(Math.round(f)), unit: "Hz" };
+}
+var FILTER = linear(0, 1, {
+  format: (v) => v >= 0.999 ? { text: "Open" } : hz(filterHz(v)),
+  speak: (v) => {
+    const f = hz(filterHz(v));
+    const words = `${f.text} ${f.unit === "kHz" ? "kilohertz" : "hertz"}`;
+    return v >= 0.999 ? `Open, ${words}` : words;
+  },
+  parse: (t) => {
+    if (/open/i.test(t)) return 1;
+    const n = number(t);
+    if (n === null) return null;
+    const f = /k/i.test(t) ? n * 1e3 : n;
+    return clamp01(Math.log(clamp2(f, FILTER_LOW, FILTER_HIGH) / FILTER_LOW) / FILTER_RATIO);
+  }
+});
+var RESONANCE = logarithmic(param("fx.filterQ").min, param("fx.filterQ").max, {
+  format: (v) => ({ text: v.toFixed(v < 1 ? 2 : 1), unit: "Q" }),
+  speak: (v) => `Q ${v.toFixed(2)}`,
+  parse: (t) => {
+    const n = number(t);
+    return n === null ? null : clamp2(n, param("fx.filterQ").min, param("fx.filterQ").max);
+  }
+});
+function bandDb(amount) {
+  if (amount <= 0.02) return -Infinity;
+  return clamp2(20 * Math.log10(amount), -36, 6);
+}
+var BAND_MAX = param("fx.low").max;
+var BAND_TOP_DB = 20 * Math.log10(BAND_MAX);
+var BAND_FLOOR_DB = -36;
+var ISOLATOR = {
+  min: 0,
+  max: BAND_MAX,
+  center: 1,
+  keyStep: 0.01,
+  toNorm: (v) => {
+    if (v <= 0.02) return 0;
+    const db = 20 * Math.log10(v);
+    if (db <= 0) return clamp01(0.5 * (1 - db / BAND_FLOOR_DB));
+    return clamp01(0.5 + 0.5 * (db / BAND_TOP_DB));
+  },
+  fromNorm: (n) => {
+    const x = clamp01(n);
+    if (x <= 5e-3) return 0;
+    const db = x <= 0.5 ? BAND_FLOOR_DB * (1 - x / 0.5) : BAND_TOP_DB * ((x - 0.5) / 0.5);
+    return clamp2(10 ** (db / 20), 0, BAND_MAX);
+  },
+  format: (v) => {
+    const db = bandDb(v);
+    if (!Number.isFinite(db)) return { text: "Kill" };
+    return { text: signed2(db, 1), unit: "dB" };
+  },
+  speak: (v) => {
+    const db = bandDb(v);
+    return Number.isFinite(db) ? `${db.toFixed(1)} decibels` : "killed";
+  },
+  parse: (t) => {
+    if (/kill|off|-inf|−inf/i.test(t)) return 0;
+    const n = number(t);
+    if (n === null) return null;
+    if (n <= BAND_FLOOR_DB) return 0;
+    return clamp2(10 ** (n / 20), 0, BAND_MAX);
+  },
+  quantize: (v) => v === 0 ? 0 : Math.abs(v - 1) < 4e-3 ? 1 : v
+};
+var SWING = percent(1);
+var FEEDBACK = percent(param("fx.echoFeedback").max);
+var RETURN = percent(param("fx.echoReturn").max);
+var ROOM = percent(param("fx.reverbMix").max);
+var SEND = percent(1);
+var DECAY = logarithmic(param("fx.reverbDecay").min, param("fx.reverbDecay").max, {
+  format: (v) => ({ text: v < 1 ? v.toFixed(2) : v.toFixed(1), unit: "s" }),
+  speak: (v) => `${v.toFixed(2)} seconds`,
+  parse: (t) => {
+    const n = number(t);
+    if (n === null) return null;
+    const seconds = /ms/i.test(t) ? n / 1e3 : n;
+    return clamp2(seconds, param("fx.reverbDecay").min, param("fx.reverbDecay").max);
+  }
+});
+var TEMPO_MIN = param("transport.bpm").control.min;
+var TEMPO_MAX = param("transport.bpm").control.max;
+var TEMPO = linear(TEMPO_MIN, TEMPO_MAX, {
+  format: (v) => ({ text: String(Math.round(v)), unit: "BPM" }),
+  speak: (v) => `${Math.round(v)} beats per minute`,
+  parse: (t) => {
+    const n = number(t);
+    return n === null ? null : clamp2(Math.round(n), TEMPO_MIN, TEMPO_MAX);
+  },
+  quantize: (v) => Math.round(v),
+  keyStep: 1 / (TEMPO_MAX - TEMPO_MIN)
+});
+function stereoLabel(balance) {
+  if (balance <= 0.02) return "Left";
+  if (balance >= 0.98) return "Right";
+  if (Math.abs(balance - 0.5) <= 0.02) return "Stereo";
+  return balance < 0.5 ? `Left ${Math.round((0.5 - balance) * 200)}%` : `Right ${Math.round((balance - 0.5) * 200)}%`;
+}
+function stereoShort(balance) {
+  const full = stereoLabel(balance);
+  const m = /^(Left|Right) (\d+)%$/.exec(full);
+  return m ? { text: `${m[1][0]} ${m[2]}`, unit: "%" } : { text: full };
+}
+var BALANCE = linear(0, 1, {
+  center: 0.5,
+  format: stereoShort,
+  speak: (v) => stereoLabel(v),
+  parse: (t) => {
+    if (/^\s*(c|centre|center|stereo)\s*$/i.test(t)) return 0.5;
+    const n = number(t);
+    if (/^\s*l/i.test(t)) return n === null ? 0 : clamp2(0.5 - n / 200, 0, 0.5);
+    if (/^\s*r/i.test(t)) return n === null ? 1 : clamp2(0.5 + n / 200, 0.5, 1);
+    return n === null ? null : clamp2(n, 0, 1);
+  },
+  quantize: (v) => Math.abs(v - 0.5) < 0.01 ? 0.5 : v
+});
+var WIDTH = linear(0, param("fx.width").max, {
+  center: 1,
+  format: (v) => v <= 5e-3 ? { text: "Mono" } : { text: String(Math.round(v * 100)), unit: "%" },
+  speak: (v) => v <= 5e-3 ? "mono" : `${Math.round(v * 100)} percent width`,
+  parse: (t) => {
+    if (/mono/i.test(t)) return 0;
+    const n = number(t);
+    return n === null ? null : clamp2(n / 100, 0, param("fx.width").max);
+  },
+  quantize: (v) => Math.abs(v - 1) < 0.01 ? 1 : v
+});
+var decimalsOf = (step) => (String(step).split(".")[1] ?? "").length;
+var stepOf = ({ min, max, step }) => (v) => clamp2(Number((Math.round(v / step) * step).toFixed(decimalsOf(step))), min, max);
+var typed = (spec) => (t) => {
+  const n = number(t);
+  return n === null ? null : stepOf(spec)(n);
+};
+var dbMapping = (spec, sign) => linear(spec.min, spec.max, {
+  format: (v) => ({ text: sign ? signed2(v, 1) : v === 0 ? "0.0" : `${v < 0 ? "\u2212" : ""}${Math.abs(v).toFixed(1)}`, unit: "dB" }),
+  speak: (v) => `${v.toFixed(1)} decibels`,
+  parse: typed(spec),
+  quantize: stepOf(spec)
+});
+var msMapping = (spec) => logarithmic(spec.min, spec.max, {
+  format: (v) => ({ text: v.toFixed(decimalsOf(spec.step)), unit: "ms" }),
+  speak: (v) => `${v.toFixed(decimalsOf(spec.step))} milliseconds`,
+  parse: (t) => {
+    const n = number(t);
+    if (n === null) return null;
+    return stepOf(spec)(/\d\s*s\b/i.test(t) && !/ms/i.test(t) ? n * 1e3 : n);
+  },
+  quantize: stepOf(spec)
+});
+var ratioMapping = (spec) => logarithmic(spec.min, spec.max, {
+  format: (v) => ({ text: v.toFixed(1), unit: ":1" }),
+  speak: (v) => `ratio ${v.toFixed(1)} to 1`,
+  parse: typed(spec),
+  quantize: stepOf(spec)
+});
+var kneeMapping = (spec) => linear(spec.min, spec.max, {
+  format: (v) => ({ text: v.toFixed(1), unit: "dB" }),
+  speak: (v) => v === 0 ? "hard knee" : `${v.toFixed(1)} decibel knee`,
+  parse: (t) => /hard/i.test(t) ? 0 : typed(spec)(t),
+  quantize: stepOf(spec)
+});
+var hzMapping = (spec) => logarithmic(spec.min, spec.max, {
+  format: (v) => ({ text: v.toFixed(0), unit: "Hz" }),
+  speak: (v) => `${v.toFixed(0)} hertz`,
+  parse: typed(spec),
+  quantize: stepOf(spec)
+});
+var COMP_MAPPINGS = {
+  thresholdDb: dbMapping(dynamicsSpec("thresholdDb"), false),
+  ratio: ratioMapping(dynamicsSpec("ratio")),
+  attackMs: msMapping(dynamicsSpec("attackMs")),
+  releaseMs: msMapping(dynamicsSpec("releaseMs")),
+  kneeDb: kneeMapping(dynamicsSpec("kneeDb")),
+  makeupDb: dbMapping(dynamicsSpec("makeupDb"), true),
+  mix: percent(1, { quantize: stepOf(dynamicsSpec("mix")) })
+};
+var SIDECHAIN_MAPPINGS = {
+  amountDb: dbMapping(sidechainSpec("amountDb"), false),
+  attackMs: msMapping(sidechainSpec("attackMs")),
+  releaseMs: msMapping(sidechainSpec("releaseMs")),
+  mix: percent(1, { quantize: stepOf(sidechainSpec("mix")) }),
+  thresholdDb: dbMapping(sidechainSpec("thresholdDb"), false),
+  ratio: ratioMapping(sidechainSpec("ratio")),
+  kneeDb: kneeMapping(sidechainSpec("kneeDb")),
+  keyHpfHz: hzMapping(sidechainSpec("keyHpfHz"))
+};
+function display(mapping, value) {
+  const f = mapping.format(value);
+  return f.unit ? `${f.text} ${f.unit}` : f.text;
+}
+
+// frontend/lib/sweeps.ts
+var FX = {
+  "fx.filter": { mapping: FILTER, to: 0.3 },
+  "fx.filterQ": { mapping: RESONANCE, to: 3 },
+  "fx.low": { mapping: ISOLATOR, to: 0 },
+  "fx.mid": { mapping: ISOLATOR, to: 0 },
+  "fx.high": { mapping: ISOLATOR, to: 0 },
+  "fx.echoFeedback": { mapping: FEEDBACK, to: 0.6, label: "Echo feedback" },
+  "fx.echoReturn": { mapping: RETURN, to: 0.6, label: "Echo return" },
+  "fx.reverbMix": { mapping: ROOM, to: 0.35, label: "Room" },
+  "fx.reverbDecay": { mapping: DECAY, to: 1.5, label: "Room decay" },
+  "fx.width": { mapping: WIDTH, to: 0, label: "Width" },
+  "fx.stereo": { mapping: BALANCE, to: 0, label: "Balance" }
+};
+var FX_AT = STEMS.length * 4;
+var cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+var SWEEP_TARGETS = [
+  ...SCENE_PARAMS.flatMap((id, j) => {
+    const f = FX[id];
+    const spec = param(id);
+    if (!f || spec.kind !== "continuous") return [];
+    return [{ id, label: f.label ?? spec.label, min: spec.min, max: spec.max, step: spec.step ?? 0.01, slot: FX_AT + j, mapping: f.mapping, to: f.to }];
+  }),
+  ...STEMS.map((s, i) => ({ id: `${s}.volume`, label: `${cap(s)} level`, ...stemRange("volume"), slot: i * 4, mapping: SEND, to: 0 })),
+  ...STEMS.map((s, i) => ({ id: `${s}.send`, label: `${cap(s)} echo`, ...stemRange("send"), slot: i * 4 + 1, mapping: SEND, to: 0.6 }))
+];
+var byId2 = new Map(SWEEP_TARGETS.map((t) => [t.id, t]));
+var sweepTarget = (id) => typeof id === "string" ? byId2.get(id) : void 0;
+function sweepValueError(target, value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= target.min && value <= target.max ? null : `${target.label} goes from ${target.min} to ${target.max}.`;
+}
+var sweepText = (target, value) => {
+  const t = byId2.get(target);
+  return t ? display(t.mapping, value) : String(value);
+};
+
 // frontend/lib/arrangement.ts
 var ARRANGEMENT_FORMAT = "bckgrnd-msc/arrangement";
-var ARRANGEMENT_VERSION = 1;
+var ARRANGEMENT_VERSION = 2;
+var versionFor = (events) => events.some((e) => e.kind === "sweep") ? 2 : 1;
 var STEPS_PER_BAR2 = 16;
 var HISTORY_LIMIT = 200;
 var DEFAULT_BARS = 16;
@@ -2283,10 +2618,11 @@ var SCENE_SLOTS2 = ["full", "sparse", "build", "drop"];
 var SNAPS = ["bar", "beat", "sixteenth"];
 var SNAP_STEPS = { bar: 16, beat: 4, sixteenth: 1 };
 var DEFAULT_SNAP = "bar";
-var KIND_ORDER = { rise: 0, fill: 1, scene: 2, repeat: 3 };
+var KIND_ORDER = { rise: 0, fill: 1, scene: 2, repeat: 3, sweep: 4 };
 function kindGrid(e) {
   switch (e.kind) {
     case "scene":
+    case "sweep":
       return { step: 1, offset: 0 };
     case "fill":
       return { step: STEPS_PER_BAR2, offset: e.length === "beat" ? 12 : 0 };
@@ -2318,6 +2654,7 @@ function spanOf(e) {
     case "rise":
       return [e.at, e.at + e.bars * STEPS_PER_BAR2];
     case "repeat":
+    case "sweep":
       return [e.at, e.at + e.length];
   }
 }
@@ -2346,7 +2683,7 @@ function sceneChanges(a) {
   }
   return out.sort((x, y) => x.at - y.at);
 }
-var cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+var cap2 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 function placeLabel(at) {
   const inBar = (at % STEPS_PER_BAR2 + STEPS_PER_BAR2) % STEPS_PER_BAR2;
   const bar = Math.floor(at / STEPS_PER_BAR2) + 1;
@@ -2357,20 +2694,22 @@ function placeLabel(at) {
 function eventName(e) {
   switch (e.kind) {
     case "scene":
-      return `Scene ${cap(e.slot)}`;
+      return `Scene ${cap2(e.slot)}`;
     case "fill": {
-      const what = `${e.style ? `${cap(e.style)} ` : ""}${e.length === "beat" ? "beat " : ""}fill`;
-      return e.into ? `${cap(what)} into ${cap(e.into)}` : cap(what);
+      const what = `${e.style ? `${cap2(e.style)} ` : ""}${e.length === "beat" ? "beat " : ""}fill`;
+      return e.into ? `${cap2(what)} into ${cap2(e.into)}` : cap2(what);
     }
     case "rise":
-      return `Rise to ${cap(e.slot)}`;
+      return `Rise to ${cap2(e.slot)}`;
     case "repeat":
       return `Repeat 1/${e.division}`;
+    case "sweep":
+      return `${sweepTarget(e.target)?.label ?? e.target} sweep to ${sweepText(e.target, e.to)}`;
   }
 }
 function describeArrangementEvent(e) {
-  const detail = e.kind === "scene" ? e.crash ? "crash" : "" : e.kind === "fill" ? e.into ? `lands ${placeLabel(landingOf(e))}${e.crash ? " \xB7 crash" : ""}` : "" : e.kind === "rise" ? [`${e.bars} bars`, e.withFill && "with fill", `lands ${placeLabel(landingOf(e))}`, e.crash && "crash"].filter(Boolean).join(" \xB7 ") : `${e.length} step${e.length === 1 ? "" : "s"}`;
-  return { label: eventName(e), position: cap(placeLabel(e.at)), detail };
+  const detail = e.kind === "scene" ? e.crash ? "crash" : "" : e.kind === "fill" ? e.into ? `lands ${placeLabel(landingOf(e))}${e.crash ? " \xB7 crash" : ""}` : "" : e.kind === "rise" ? [`${e.bars} bars`, e.withFill && "with fill", `lands ${placeLabel(landingOf(e))}`, e.crash && "crash"].filter(Boolean).join(" \xB7 ") : `${e.kind === "sweep" && e.from !== void 0 ? `from ${sweepText(e.target, e.from)} \xB7 ` : ""}${e.length} step${e.length === 1 ? "" : "s"}`;
+  return { label: eventName(e), position: cap2(placeLabel(e.at)), detail };
 }
 var named = (e) => `${eventName(e)} at ${placeLabel(e.at)}`;
 var changeName = (a, c) => {
@@ -2412,7 +2751,7 @@ function validate(a) {
     const landing = landingOf(r);
     for (const c of changes) {
       if (c.id === r.id || c.at < r.at || c.at >= landing) continue;
-      out.push({ ids: [c.id, r.id], message: `${cap(changeName(a, c))} at ${placeLabel(c.at)} falls inside the ${named(r)}, which lands at ${placeLabel(landing)}.` });
+      out.push({ ids: [c.id, r.id], message: `${cap2(changeName(a, c))} at ${placeLabel(c.at)} falls inside the ${named(r)}, which lands at ${placeLabel(landing)}.` });
     }
   }
   for (let i = 0; i < rises.length; i += 1) {
@@ -2430,7 +2769,7 @@ function validate(a) {
     for (let j = i + 1; j < fills.length; j += 1) {
       if (!overlaps(fills[i].span, fills[j].span)) continue;
       const word = (f) => f.e.kind === "rise" ? `the fill of the ${named(f.e)}` : `the ${named(f.e)}`;
-      out.push({ ids: [fills[i].e.id, fills[j].e.id], message: `${cap(word(fills[i]))} and ${word(fills[j])} overlap: one fill plays at a time.` });
+      out.push({ ids: [fills[i].e.id, fills[j].e.id], message: `${cap2(word(fills[i]))} and ${word(fills[j])} overlap: one fill plays at a time.` });
     }
   }
   const repeats = a.events.filter((e) => e.kind === "repeat");
@@ -2438,6 +2777,20 @@ function validate(a) {
     for (let j = i + 1; j < repeats.length; j += 1) {
       if (overlaps(spanOf(repeats[i]), spanOf(repeats[j]))) {
         out.push({ ids: [repeats[i].id, repeats[j].id], message: `The ${named(repeats[i])} and the ${named(repeats[j])} overlap.` });
+      }
+    }
+  }
+  const sweeps = /* @__PURE__ */ new Map();
+  for (const e of a.events) if (e.kind === "sweep") sweeps.set(e.target, [...sweeps.get(e.target) ?? [], e]);
+  for (const group of sweeps.values()) {
+    group.sort((x, y) => x.at - y.at);
+    for (let i = 0; i < group.length; i += 1) {
+      for (let j = i + 1; j < group.length && group[j].at < spanOf(group[i])[1]; j += 1) {
+        out.push({ ids: [group[i].id, group[j].id], message: `The ${named(group[i])} and the ${named(group[j])} overlap: a control does one sweep at a time.` });
+      }
+      for (const r of rises) {
+        if (!overlaps(spanOf(group[i]), spanOf(r))) continue;
+        out.push({ ids: [group[i].id, r.id], message: `The ${named(group[i])} runs into the ${named(r)}: a Rise moves every control itself.` });
       }
     }
   }
@@ -2479,6 +2832,9 @@ function clashTester(a) {
     return span ? [span] : [];
   }));
   const repeatSpans = overlapIndex(a.events.filter((e) => e.kind === "repeat").map(spanOf));
+  const sweeps = a.events.filter((e) => e.kind === "sweep");
+  const sweepSpans = overlapIndex(sweeps.map(spanOf));
+  const byTarget = new Map([...new Set(sweeps.map((e) => e.target))].map((t) => [t, overlapIndex(sweeps.filter((e) => e.target === t).map(spanOf))]));
   return (x) => {
     if (!onGrid(x) || x.at >= end) return true;
     const [from, to] = spanOf(x);
@@ -2489,10 +2845,11 @@ function clashTester(a) {
       if (changeSet.has(landing) || riseSpans(landing, landing + 1)) return true;
     }
     if (x.kind === "rise") {
-      if (riseSpans(from, to)) return true;
+      if (riseSpans(from, to) || sweepSpans(from, to)) return true;
       const k = firstAtOrAfter(changes, x.at);
       if (k < changes.length && changes[k] < landing) return true;
     }
+    if (x.kind === "sweep") return riseSpans(from, to) || (byTarget.get(x.target)?.(from, to) ?? false);
     const fill = fillSpanOf(x);
     if (fill && fillSpans(fill[0], fill[1])) return true;
     return x.kind === "repeat" && repeatSpans(from, to);
@@ -2502,7 +2859,7 @@ var sortEvents = (events) => [...events].sort((x, y) => x.at - y.at || KIND_ORDE
 function emptyArrangement(track, bpm, opts = {}) {
   return {
     format: ARRANGEMENT_FORMAT,
-    version: ARRANGEMENT_VERSION,
+    version: 1,
     track,
     bpm,
     stepsPerBar: STEPS_PER_BAR2,
@@ -2575,16 +2932,16 @@ function fromTake(take, opts = {}) {
       case "fillInto":
         if (!fillIds.has(e.fillRequestId) && isSlot(e.slot)) {
           out.push({ kind: "scene", at, slot: e.slot, crash: e.crash });
-          notes.push(`The Fill into ${cap(e.slot)} at ${bar(at)} has no fill in the take; kept as a scene change.`);
+          notes.push(`The Fill into ${cap2(e.slot)} at ${bar(at)} has no fill in the take; kept as a scene change.`);
         }
         break;
       case "rise":
         if (e.outcome === "cancelled" || e.outcome === "replaced") {
-          notes.push(`The Rise to ${cap(e.slot)} at ${bar(at)} was ${e.outcome === "cancelled" ? "canceled" : "replaced"} mid-rise; left out, because the take doesn't say where it stopped.`);
+          notes.push(`The Rise to ${cap2(e.slot)} at ${bar(at)} was ${e.outcome === "cancelled" ? "canceled" : "replaced"} mid-rise; left out, because the take doesn't say where it stopped.`);
           break;
         }
         if (!isSlot(e.slot)) break;
-        if (e.outcome === "open") notes.push(`The take stopped during the Rise to ${cap(e.slot)} at ${bar(at)}; kept as asked, landing after the take.`);
+        if (e.outcome === "open") notes.push(`The take stopped during the Rise to ${cap2(e.slot)} at ${bar(at)}; kept as asked, landing after the take.`);
         out.push({ kind: "rise", at, slot: e.slot, bars: asBars(e.bars), withFill: e.withFill, crash: e.crash });
         break;
       default:
@@ -2648,7 +3005,7 @@ function openArrangementText(text, opts = {}) {
   if (d.version > ARRANGEMENT_VERSION) {
     return { ok: false, reason: `This arrangement is version ${d.version}, newer than this app reads (${ARRANGEMENT_VERSION}).` };
   }
-  if (d.version < ARRANGEMENT_VERSION) return { ok: false, reason: `This arrangement is version ${d.version}; this app reads version ${ARRANGEMENT_VERSION}.` };
+  if (d.version < 1) return { ok: false, reason: `This arrangement is version ${d.version}; this app reads versions 1 to ${ARRANGEMENT_VERSION}.` };
   const errors = validateArrangementShape(doc);
   if (errors.length > 0) {
     const first = errors[0].replace(/^\$\.?/, "") || "the document";
@@ -2659,6 +3016,11 @@ function openArrangementText(text, opts = {}) {
   for (const e of a.events) {
     if (ids.has(e.id)) return { ok: false, reason: `Two events share the id ${e.id}: ids must be unique.` };
     ids.add(e.id);
+    if (e.kind !== "sweep") continue;
+    if (a.version < 2) return { ok: false, reason: "This arrangement says version 1 but has a sweep, which version 2 added." };
+    const target = sweepTarget(e.target);
+    const bad = sweepValueError(target, e.to) ?? (e.from === void 0 ? null : sweepValueError(target, e.from));
+    if (bad) return { ok: false, reason: `The sweep at ${placeLabel(e.at)} is out of range. ${bad}` };
   }
   const arrangement = { ...a, events: sortEvents(a.events) };
   const conflicts = validate(arrangement);
@@ -2865,7 +3227,7 @@ var ArrangementEditor = class {
   /**
    * Insert a scene (the next slot after the scene sounding there), a fill (the current
    * style and length), a Rise (to the next slot, 4 bars, no fill, no crash) or a Beat
-   * Repeat (1/8, one beat). Snapped and conflict-checked like every edit.
+   * Repeat (1/8, one beat), or a sweep (the filter, 4 bars). Snapped and conflict-checked like every edit.
    */
   insert(kind, at, props = {}) {
     const doc = this.working;
@@ -2908,6 +3270,17 @@ var ArrangementEditor = class {
         length,
         ...p.into ? { into: p.into, crash: p.crash ?? false } : {}
       };
+    } else if (kind === "sweep") {
+      const p = props;
+      const target = sweepTarget(p.target ?? "fx.filter");
+      if (!target) return { ok: false, reason: `A sweep can't move ${String(p.target)}.` };
+      const room = doc.lengthBars * STEPS_PER_BAR2 - snapAt({ kind: "sweep" }, at, this.snap);
+      const length = p.length ?? Math.max(1, Math.min(4 * STEPS_PER_BAR2, room));
+      if (!Number.isInteger(length) || length < 1) return { ok: false, reason: "A sweep lasts at least one step." };
+      const to = p.to ?? target.to;
+      const bad = sweepValueError(target, to) ?? (p.from === void 0 ? null : sweepValueError(target, p.from));
+      if (bad) return { ok: false, reason: bad };
+      e = { id, kind: "sweep", at: 0, target: target.id, length, ...p.from === void 0 ? {} : { from: p.from }, to };
     } else {
       return { ok: false, reason: `There is no event kind called ${String(kind)}.` };
     }
@@ -2925,7 +3298,8 @@ var ArrangementEditor = class {
       scene: ["at", "slot", "crash"],
       fill: ["at", "style", "length", "into", "crash"],
       rise: ["at", "slot", "bars", "withFill", "crash"],
-      repeat: ["at", "division", "length"]
+      repeat: ["at", "division", "length"],
+      sweep: ["at", "target", "length", "from", "to"]
     };
     for (const k of Object.keys(props)) {
       if (!allowed[e.kind].includes(k)) return bad(`A ${e.kind} has no ${k} to change.`);
@@ -2949,7 +3323,7 @@ var ArrangementEditor = class {
         if (props.length !== "bar" && props.length !== "beat") return bad("A fill is a bar or a beat long.");
         n.length = props.length;
       } else {
-        if (!Number.isInteger(props.length) || props.length < 1) return bad("A repeat lasts at least one step.");
+        if (!Number.isInteger(props.length) || props.length < 1) return bad(`A ${e.kind} lasts at least one step.`);
         n.length = props.length;
       }
     }
@@ -2974,6 +3348,25 @@ var ArrangementEditor = class {
     if (has("division")) {
       if (props.division !== 4 && props.division !== 8 && props.division !== 16) return bad("A repeat divides by 4, 8 or 16.");
       n.division = props.division;
+    }
+    if (e.kind === "sweep") {
+      const target = sweepTarget(has("target") ? props.target : e.target);
+      if (!target) return bad(`A sweep can't move ${String(props.target)}.`);
+      if (target.id !== e.target) {
+        n.target = target.id;
+        n.to = target.to;
+        delete n.from;
+      }
+      for (const k of ["from", "to"]) {
+        if (!has(k)) continue;
+        if (k === "from" && (props.from === null || props.from === void 0)) {
+          delete n.from;
+          continue;
+        }
+        const why = sweepValueError(target, props[k]);
+        if (why) return bad(why);
+        n[k] = props[k];
+      }
     }
     const next = n;
     const at = has("at") ? props.at : e.at;
@@ -3013,9 +3406,10 @@ var ArrangementEditor = class {
     return SCENE_SLOTS2[(i + 1) % SCENE_SLOTS2.length];
   }
   /** Apply `next` unless it adds a conflict. One undo step. */
-  commit(next, selected, refused) {
+  commit(edited, selected, refused) {
     const doc = this.working;
     if (!doc || !this.entry) return { ok: false, reason: "No arrangement open." };
+    const next = { ...edited, version: versionFor(edited.events) };
     const fresh = added(doc, next);
     if (fresh.length > 0) return { ok: false, reason: refused ? `${refused}: ${fresh[0].message}` : fresh[0].message };
     this.past.push(this.entry);
@@ -3046,7 +3440,7 @@ function withFillStyles(arranged, styles, beats) {
 
 // frontend/lib/arrangement-playback.ts
 var CUE_WIDTH = 8;
-var CUE = { scene: 1, fill: 2, rise: 3, repeat: 4 };
+var CUE = { scene: 1, fill: 2, rise: 3, repeat: 4, sweep: 5 };
 var isStyle = (s) => typeof s === "string" && FILL_STYLES.includes(s);
 function playbackStart(a, live, notes) {
   const init = a.initial;
@@ -3166,6 +3560,12 @@ function compileArrangement(a, ctx) {
       case "repeat":
         put(CUE.repeat, e.at, e.division, e.length);
         break;
+      case "sweep": {
+        const target = sweepTarget(e.target);
+        if (!target) return { ok: false, reason: `The sweep at ${where} moves ${e.target}, which this app doesn't know.` };
+        put(CUE.sweep, e.at, target.slot, e.length, e.to, e.from === void 0 ? 0 : 1, e.from ?? 0);
+        break;
+      }
     }
   }
   const scenes = new Float32Array(SCENE_SLOTS2.length * SCENE_VECTOR_LENGTH);
@@ -3574,6 +3974,7 @@ export {
   SIDECHAIN_VECTOR,
   SNAPS,
   STEPS_PER_BAR2 as STEPS_PER_BAR,
+  SWEEP_TARGETS,
   applyProject,
   canonical,
   checkNormalize,
@@ -3623,6 +4024,8 @@ export {
   spanOf,
   startProject,
   stepsToSeconds,
+  sweepTarget,
+  sweepText,
   validate as validateArrangement,
   validateArrangementShape,
   wavHeader,

@@ -185,7 +185,7 @@ effect `parameters`, the per-stem `stem_parameters` (volume, send, muted, solo),
 the four `scene_slots`, the nine `pattern_lanes`, the four `fill_styles`
 (classic, simple, busy, syncopated), the four one-beat `beat_fill_styles` and
 `performance_take_version`, the version of the app's standalone take file (2),
-`arrangement_version`, the version of the app's working arrangement document (1),
+`arrangement_version`, the version of the app's working arrangement document it reads up to (2; without sweeps a document is 1),
 and `arrangement_offline_render`, whether the vendored engine can render one to a
 WAV (true from the Night 14 bundle). A take or an arrangement is never part of a
 project, and no tool reads either yet. **Listed there does not mean a tool accepts
@@ -343,11 +343,18 @@ Positions are `{ bar, beat?, sixteenth? }` (1-based) or `{ step }` (sixteenths f
 
 | Operation | Fields |
 |---|---|
-| `insert` | `kind` (`scene`, `fill`, `rise`, `repeat`), `at`; scene: `slot`, `crash`; fill: `style`, `fill_length`, `into`, `crash`; rise: `slot`, `bars`, `with_fill`, `crash`; repeat: `division`, `repeat_steps` |
+| `insert` | `kind` (`scene`, `fill`, `rise`, `repeat`, `sweep`), `at`; scene: `slot`, `crash`; fill: `style`, `fill_length`, `into`, `crash`; rise: `slot`, `bars`, `with_fill`, `crash`; repeat: `division`, `repeat_steps`; sweep: `target`, `to`, `from`, `sweep_steps` |
 | `move` | `id`, `at` |
 | `remove`, `duplicate` | `id` |
-| `update` | `id`, `set`: any of `at`, `slot`, `crash`, `style`, `fill_length`, `repeat_steps`, `into` (null makes a plain fill), `bars`, `with_fill`, `division` |
+| `update` | `id`, `set`: any of `at`, `slot`, `crash`, `style`, `fill_length`, `repeat_steps`, `into` (null makes a plain fill), `bars`, `with_fill`, `division`, `target`, `to`, `from` (null starts from where the control is), `sweep_steps` |
 | `set_length` | `bars` (1–1024; not shorter than an event's end or landing) |
+
+A **sweep** (1.1 development) moves one control in a straight line and leaves it there. `target` is
+an effect (`fx.filter`, `fx.filterQ`, `fx.low`, `fx.mid`, `fx.high`, `fx.echoFeedback`,
+`fx.echoReturn`, `fx.reverbMix`, `fx.reverbDecay`, `fx.width`, `fx.stereo`) or a stem's
+`<stem>.volume` or `<stem>.send`. Values are the control's own units. One control does one sweep at
+a time, and none can sit under a Rise. A document with a sweep is arrangement version 2, which app
+1.0 refuses to open; without one it stays version 1.
 
 Returns `{ path, arrangement, applied: [{ op, id? }], events, timeline, conflicts }`.
 

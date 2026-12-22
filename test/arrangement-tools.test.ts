@@ -145,8 +145,8 @@ describe('bckgrnd_validate_arrangement', () => {
     const project = await call('bckgrnd_validate_arrangement', { arrangement: { format: 'bckgrnd-msc/project', version: 4 } });
     expect(project.data).toMatchObject({ valid: false, readable: false });
     expect(project.data.reason).toMatch(/project file/);
-    const newer = await call('bckgrnd_validate_arrangement', { arrangement: { ...base(), version: 2 } });
-    expect(newer.data.reason).toMatch(/version 2, newer than this app reads/);
+    const newer = await call('bckgrnd_validate_arrangement', { arrangement: { ...base(), version: 3 } });
+    expect(newer.data.reason).toMatch(/version 3, newer than this app reads/);
     const junk = await call('bckgrnd_validate_arrangement', { arrangement: { ...base(), events: [{ id: 'a', kind: 'chorus', at: 0 }] } });
     expect(junk.data.reason).toMatch(/doesn't match the arrangement format/);
   });
@@ -214,6 +214,55 @@ describe('bckgrnd_edit_arrangement', () => {
     expect(after.events.filter((e) => e.kind === 'repeat')).toHaveLength(1);
     expect(r.data.applied).toHaveLength(4);
   });
+});
+
+// Night 26 (app ADR-040): sweeps, one control moving over time.
+describe('sweeps', () => {
+  const doc = (name: string) => JSON.parse(readFileSync(file(name), 'utf8')) as Arrangement;
+  it('inserts, updates and inspects them; the document is version 2 only while it has one', async () => {
+    const made = await call('bckgrnd_create_arrangement', { track: 'warehouse', length_bars: 16, shape: 'corporate', output_path: file('plain.json') });
+    expect(made.isError, made.text).toBe(false);
+    expect(doc('plain.json').version).toBe(1);
+    const r = await call('bckgrnd_edit_arrangement', { arrangement_path: file('plain.json'), output_path: file('swept.json'), operations: [
+      { op: 'insert', kind: 'sweep', at: { bar: 1 }, target: 'pad.volume', from: 0, to: 0.4, sweep_steps: 32 },
+      { op: 'insert', kind: 'sweep', at: { bar: 3 }, target: 'pad.send', to: 0.5, sweep_steps: 8 },
+    ] });
+    expect(r.isError, r.text).toBe(false);
+    const swept = doc('swept.json');
+    expect(swept.version).toBe(2);
+    expect(openArrangementText(readFileSync(file('swept.json'), 'utf8')).ok).toBe(true);
+    const [first, second] = swept.events.filter((e) => e.kind === 'sweep');
+    expect(first).toMatchObject({ at: 0, target: 'pad.volume', from: 0, to: 0.4, length: 32 });
+    const seen = await call('bckgrnd_inspect_arrangement', { arrangement_path: file('swept.json') });
+    expect((seen.data.events as { id: string; label: string; detail: string }[]).find((e) => e.id === first!.id)).toMatchObject({ label: 'Pad level sweep to 40 %' });
+    const back = await call('bckgrnd_edit_arrangement', { arrangement_path: file('swept.json'), output_path: file('back.json'), operations: [
+      { op: 'update', id: first!.id, set: { from: null, to: 0.6, sweep_steps: 16 } },
+      { op: 'remove', id: second!.id },
+    ] });
+    expect(back.isError, back.text).toBe(false);
+    const updated = doc('back.json').events.find((e) => e.id === first!.id)!;
+    expect(updated).toMatchObject({ to: 0.6, length: 16 });
+    expect('from' in updated).toBe(false);
+    const none = await call('bckgrnd_edit_arrangement', { arrangement_path: file('back.json'), output_path: file('none.json'), operations: [{ op: 'remove', id: first!.id }] });
+    expect(none.isError, none.text).toBe(false);
+    expect(doc('none.json')).toMatchObject({ version: 1, events: doc('plain.json').events });
+  });
+
+  it('refuses an overlap on one control, a value out of range and an unknown control, writing nothing', async () => {
+    const edit = (operations: unknown[]) => call('bckgrnd_edit_arrangement', { arrangement_path: file('plain.json'), output_path: file('never2.json'), operations });
+    const sweep = (over: object) => ({ op: 'insert', kind: 'sweep', at: { bar: 1 }, target: 'fx.width', to: 0, sweep_steps: 16, ...over });
+    expect((await edit([sweep({}), sweep({ at: { bar: 1, beat: 3 } })])).text).toMatch(/Operation 2 \(insert\) was refused: .*one sweep at a time.*Nothing was changed/);
+    expect((await edit([sweep({ to: 9 })])).text).toMatch(/Width goes from/);
+    expect((await edit([sweep({ target: 'master.level' })])).isError).toBe(true);
+    expect(existsSync(file('never2.json'))).toBe(false);
+  });
+
+  it('renders the same bytes twice, and not the bytes without them', async () => {
+    const render = async (from: string, to: string) => (await call('bckgrnd_render_arrangement', { arrangement_path: file(from), output_path: file(to), sample_rate: 44100, tail: false })).data.sha256;
+    const [a, b, plain] = [await render('swept.json', 'sw1.wav'), await render('swept.json', 'sw2.wav'), await render('plain.json', 'pl.wav')];
+    expect(a).toBe(b);
+    expect(a).not.toBe(plain);
+  }, 30_000);
 });
 
 describe('bckgrnd_render_arrangement', () => {

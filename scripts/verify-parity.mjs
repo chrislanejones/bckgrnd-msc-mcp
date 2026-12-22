@@ -141,11 +141,20 @@ const arrangementJobs = [
   { track: 'rain', shape: 'podcast', length_bars: 32 },
   { track: 'acid', shape: 'peaks', length_bars: 40, seed: 3 },
   { track: 'tape', shape: 'intro', length_bars: 8, normalize_lufs: -16 },
+  // Night 26: two sweeps at once, through bckgrnd_edit_arrangement.
+  { track: 'warehouse', shape: 'corporate', length_bars: 16, seed: 2, sweeps: [
+    { op: 'insert', kind: 'sweep', at: { bar: 1 }, target: 'pad.volume', from: 0, to: 0.6, sweep_steps: 64 },
+    { op: 'insert', kind: 'sweep', at: { bar: 1, beat: 3 }, target: 'fx.reverbDecay', to: 1.5, sweep_steps: 40 },
+  ] },
 ];
-for (const { normalize_lufs, ...job } of arrangementJobs) {
+for (const { normalize_lufs, sweeps, ...job } of arrangementJobs) {
   const path = join(folder, `${job.track}-${job.shape}.arrangement.json`);
   const made = await mcpClient.callTool({ name: 'bckgrnd_create_arrangement', arguments: { ...job, output_path: path } });
   if (made.isError) throw new Error(made.content[0].text);
+  if (sweeps) {
+    const edited = await mcpClient.callTool({ name: 'bckgrnd_edit_arrangement', arguments: { arrangement_path: path, output_path: path, overwrite: true, operations: sweeps } });
+    if (edited.isError) throw new Error(edited.content[0].text);
+  }
   const arrangement = JSON.parse(readFileSync(path, 'utf8'));
   for (const sampleRate of [44100, 48000]) {
     const settings = { sampleRate, tail: true, ...(normalize_lufs ? { normalize: { targetLufs: normalize_lufs, truePeakDbtp: -1 } } : {}) };
@@ -153,12 +162,14 @@ for (const { normalize_lufs, ...job } of arrangementJobs) {
     const mcp = await mcpClient.callTool({ name: 'bckgrnd_render_arrangement', arguments: { arrangement_path: path, sample_rate: sampleRate, tail: true, output_path: out, ...(normalize_lufs ? { normalize_lufs } : {}) } });
     if (mcp.isError) throw new Error(mcp.content[0].text);
     const results = { app: await renderArrangementIn('app', arrangement, settings), mcp: { sha256: sha(readFileSync(out)), frames: mcp.structuredContent.frames, peak: mcp.structuredContent.peak } };
+    // The bundle before this one plays it the same, unless it uses something newer.
+    if (baseline && !normalize_lufs && !sweeps) results.baseline = await renderArrangementIn('baseline', arrangement, settings);
     const ref = results.app;
     const same = Object.values(results).every((r) => r.sha256 === ref.sha256 && r.frames === ref.frames);
     if (!same || !(ref.peak > 0.01)) failed++;
-    const item = `arrangement ${job.track} ${job.shape} ${job.length_bars} bars${normalize_lufs ? ` to ${normalize_lufs}` : ''}`;
-    rows.push({ item, rate: sampleRate, frames: ref.frames, peak: Number(ref.peak.toFixed(4)), sha256: ref.sha256, identical: same, app: ref.sha256.slice(0, 12), mcp: results.mcp.sha256.slice(0, 12) });
-    console.log(`${same ? 'ok  ' : 'FAIL'}  ${String(sampleRate).padEnd(5)}  ${item.padEnd(46)} ${ref.frames} frames  peak ${ref.peak.toFixed(3)}  app=${ref.sha256.slice(0, 12)} mcp=${results.mcp.sha256.slice(0, 12)}`);
+    const item = `arrangement ${job.track} ${job.shape} ${job.length_bars} bars${normalize_lufs ? ` to ${normalize_lufs}` : ''}${sweeps ? ' + sweeps' : ''}`;
+    rows.push({ item, rate: sampleRate, frames: ref.frames, peak: Number(ref.peak.toFixed(4)), sha256: ref.sha256, identical: same, ...Object.fromEntries(Object.entries(results).map(([k, r]) => [k, r.sha256.slice(0, 12)])) });
+    console.log(`${same ? 'ok  ' : 'FAIL'}  ${String(sampleRate).padEnd(5)}  ${item.padEnd(46)} ${ref.frames} frames  peak ${ref.peak.toFixed(3)}  ${Object.entries(results).map(([k, r]) => `${k}=${r.sha256.slice(0, 12)}`).join(' ')}`);
   }
 }
 await mcpClient.close();
