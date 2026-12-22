@@ -1,5 +1,5 @@
 /** Portable immutable project file. The envelope versions persistence separately
- * from the musical contract (project version 6); old apps refuse its unknown format
+ * from the musical contract (project version 7); old apps refuse its unknown format
  * safely. Every snapshot written before Night 8 holds a version 3 project: it is
  * migrated on read and never rewritten until the user saves (ADR-023). */
 import { type Project } from './contract.js';
@@ -27,8 +27,9 @@ export declare const OLDEST_SNAPSHOT_PROJECT = 3;
 /**
  * A stored project as the current version would state it, without reading or
  * repairing anything: v3 → v4 only says `crash: false` on every scene, v4 → v5
- * only changes the version (no `harmony` is the track's own), and v5 → v6 only
- * changes the version (no `dynamics` is off). Used to hold a
+ * only changes the version (no `harmony` is the track's own), and so do v5 → v6 (no
+ * `dynamics` is off) and v6 → v7 (no `sidechain` is off). A version carrying a field it
+ * never had is returned as it is, for the reader to refuse. Used to hold a
  * migrated snapshot to the canonical check, and to see that a stored older revision
  * and its migrated reading are the same music. Anything else is returned as it is.
  */

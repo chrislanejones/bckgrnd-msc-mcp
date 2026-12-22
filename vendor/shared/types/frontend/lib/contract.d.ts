@@ -13,8 +13,9 @@ import { type Locks, type Patterns, type ScenePatterns } from './patterns.js';
 import type { StemId, TrackArrangement, TrackSummary } from './types.js';
 import { type Harmony } from './harmony.js';
 import { type Dynamics } from './dynamics.js';
+import { type Sidechain } from './sidechain.js';
 export declare const PROJECT_FORMAT = "bckgrnd-msc/project";
-export declare const PROJECT_VERSION = 6;
+export declare const PROJECT_VERSION = 7;
 type Option = {
     value: number;
     label: string;
@@ -140,6 +141,11 @@ export type Project = {
      * leaves it out then, so an untouched project renders exactly as before.
      */
     dynamics?: Dynamics;
+    /**
+     * The kick sidechain (version 7, ADR-038, `contracts/sidechain.json`). Project-global
+     * and left out while it is the default, exactly as `dynamics` is.
+     */
+    sidechain?: Sidechain;
 };
 /**
  * One factory scene for a track, built from its recipe relative to the track's own
@@ -163,7 +169,8 @@ export declare function readScenes(raw: unknown, version?: number): Scenes;
 /**
  * Read any supported document into a complete current-version project.
  *
- * Accepts version 6; version 5 (no `dynamics`, so off: only `version` changes);
+ * Accepts version 7; version 6 (no `sidechain`, so off: only `version` changes);
+ * version 5 (no `dynamics`, so off: only `version` changes);
  * version 4 (no `harmony`, so the track's own: nothing changes);
  * version 3 (every scene gains `crash: false`); version 2 (adds
  * empty `locks`); version 1 (adds the track's factory scenes, changing nothing else);

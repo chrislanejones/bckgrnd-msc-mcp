@@ -24,6 +24,8 @@ export interface RenderEngine {
     reset_noise?(): void;
     /** The mix bus compressor (Night 23). Engines before 1.1 lack it. */
     set_dynamics?(values: Float32Array): boolean;
+    /** The kick sidechain (Night 24). Engines before it lack it. */
+    set_sidechain?(values: Float32Array): boolean;
 }
 export declare function applyProject(engine: RenderEngine, snapshot: Snapshot, source: TrackArrangement): void;
 export declare function renderProject(EngineClass: new (rate: number) => RenderEngine, snapshot: Snapshot, source: TrackArrangement, settings: RenderSettings, signal?: AbortSignal, progress?: (percent: number) => void): Promise<{

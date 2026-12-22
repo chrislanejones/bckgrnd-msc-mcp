@@ -1004,53 +1004,136 @@ var dynamics_default = {
   telemetry: "The engine reports the deepest gain reduction (dB, 0 or negative) since the last read, at the worklet's telemetry rate. A bypassed stage reports nothing (NaN), never 0 dB."
 };
 
-// frontend/lib/dynamics.ts
-var DYNAMICS_VECTOR = dynamics_default.vector;
-var DYNAMICS_DEFAULT = Object.freeze({ ...dynamics_default.default });
-var DYNAMICS_SPECS = dynamics_default.parameters.filter((p) => p.kind === "continuous");
-var DYNAMICS_PRESETS = dynamics_default.presets;
-var DYNAMICS_KEYS = DYNAMICS_VECTOR;
-var specs = new Map(DYNAMICS_SPECS.map((s) => [s.id, s]));
+// frontend/lib/project-setting.ts
 var isObj3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-function readDynamics(raw) {
-  if (!isObj3(raw)) throw new Error("dynamics must be an object.");
-  const keys = Object.keys(raw);
-  const unknown = keys.filter((k) => !DYNAMICS_KEYS.includes(k));
-  if (unknown.length) throw new Error(`dynamics has an unknown key: ${unknown.sort()[0]}.`);
-  for (const k of DYNAMICS_KEYS) if (!(k in raw)) throw new Error(`dynamics is missing ${k}.`);
-  if (typeof raw.enabled !== "boolean") throw new Error("dynamics enabled must be true or false.");
-  const out = { enabled: raw.enabled };
-  for (const spec of DYNAMICS_SPECS) {
-    const v = raw[spec.id];
-    if (typeof v !== "number" || !Number.isFinite(v) || v < spec.min || v > spec.max) {
-      throw new Error(`dynamics ${spec.id} must be a number from ${spec.min} to ${spec.max}.`);
-    }
-    out[spec.id] = v;
+function projectSetting(name, contract) {
+  const keys = contract.vector;
+  const specs = contract.parameters.filter((p) => p.kind === "continuous");
+  const choices = contract.parameters.filter((p) => p.kind === "choice");
+  const defaults = Object.freeze({ ...contract.default });
+  const presets = contract.presets;
+  const byId2 = new Map(specs.map((s) => [s.id, s]));
+  const optionsOf = new Map(choices.map((c) => [c.id, c.options]));
+  function spec(id) {
+    const found = byId2.get(id);
+    if (!found) throw new Error(`unknown ${name} value: ${id}`);
+    return found;
   }
-  return Object.fromEntries(DYNAMICS_KEYS.map((k) => [k, out[k]]));
+  function read(raw) {
+    if (!isObj3(raw)) throw new Error(`${name} must be an object.`);
+    const unknown = Object.keys(raw).filter((k) => !keys.includes(k));
+    if (unknown.length) throw new Error(`${name} has an unknown key: ${unknown.sort()[0]}.`);
+    for (const k of keys) if (!(k in raw)) throw new Error(`${name} is missing ${k}.`);
+    if (typeof raw.enabled !== "boolean") throw new Error(`${name} enabled must be true or false.`);
+    for (const { id, options } of choices) {
+      if (!options.includes(raw[id])) throw new Error(`${name} ${id} must be ${options.join(" or ")}.`);
+    }
+    for (const s of specs) {
+      const v = raw[s.id];
+      if (typeof v !== "number" || !Number.isFinite(v) || v < s.min || v > s.max) {
+        throw new Error(`${name} ${s.id} must be a number from ${s.min} to ${s.max}.`);
+      }
+    }
+    return Object.fromEntries(keys.map((k) => [k, raw[k]]));
+  }
+  const isDefault = (d) => !d || keys.every((k) => d[k] === defaults[k]);
+  const vector = (d) => Float32Array.from(keys.map((k) => {
+    if (k === "enabled") return d.enabled ? 1 : 0;
+    const options = optionsOf.get(k);
+    return options ? options.indexOf(d[k]) : d[k];
+  }));
+  const matchPreset2 = (d) => presets.find((p) => Object.keys(p.values).every((k) => p.values[k] === d[k])) ?? null;
+  function withPreset3(id) {
+    const preset = presets.find((p) => p.id === id);
+    if (!preset) throw new Error(`No ${name} preset ${id}.`);
+    return { enabled: true, ...preset.values };
+  }
+  function withValue2(d, id, value) {
+    const s = spec(id);
+    if (!Number.isFinite(value)) return d;
+    return { ...d, [id]: Math.min(s.max, Math.max(s.min, value)) };
+  }
+  return { keys, specs, defaults, presets, spec, read, isDefault, vector, matchPreset: matchPreset2, withPreset: withPreset3, withValue: withValue2 };
 }
-function isDefaultDynamics(d) {
-  if (!d) return true;
-  return DYNAMICS_KEYS.every((k) => d[k] === DYNAMICS_DEFAULT[k]);
-}
+
+// frontend/lib/dynamics.ts
+var setting = projectSetting("dynamics", dynamics_default);
+var DYNAMICS_VECTOR = setting.keys;
+var DYNAMICS_KEYS = setting.keys;
+var DYNAMICS_DEFAULT = setting.defaults;
+var DYNAMICS_SPECS = setting.specs;
+var DYNAMICS_PRESETS = setting.presets;
+var dynamicsSpec = setting.spec;
+var readDynamics = setting.read;
+var isDefaultDynamics = setting.isDefault;
+var dynamicsVector = setting.vector;
+var { matchPreset, withPreset: withPreset2, withValue } = setting;
 function dynamicsOf(project) {
-  return project.dynamics ? { ...project.dynamics } : { ...DYNAMICS_DEFAULT };
+  return { ...project.dynamics ?? DYNAMICS_DEFAULT };
 }
-function dynamicsVector(d) {
-  return Float32Array.from(DYNAMICS_VECTOR.map((k) => k === "enabled" ? d.enabled ? 1 : 0 : d[k]));
-}
-function matchPreset(d) {
-  return DYNAMICS_PRESETS.find((p) => Object.keys(p.values).every((k) => p.values[k] === d[k])) ?? null;
-}
-function withPreset2(id) {
-  const preset = DYNAMICS_PRESETS.find((p) => p.id === id);
-  if (!preset) throw new Error(`No dynamics preset ${id}.`);
-  return { enabled: true, ...preset.values };
+
+// contracts/sidechain.json
+var sidechain_default = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  $comment: "Kick-keyed ducking (version 1.1, ADR-038, docs/NIGHT24_SPEC.md). One project-global setting, one detector per engine (so per deck). Not part of any scene, take or arrangement event. A project carries `sidechain` (project version 7) only when it differs from `default`; a project without it is bypassed and renders exactly as before. `vector` is the order of the engine's `set_sidechain` values (`enabled` as 0 or 1, `target` as its index in its `options`, which `targets` lists in the same order). Readers refuse a `sidechain` that is missing a key, carries an unknown one, names an unknown target, or holds a value that is not finite or is outside its range: nothing is clamped. Separate from the built-in pump of 1.0's tracks, which it multiplies, and from the MCP's ducking under a narration. Read by frontend/lib/sidechain.ts, App\\Support\\Project\\Sidechain, engine-core/tests/sidechain_contract.rs and the MCP.",
+  contract: "bckgrnd-msc/sidechain",
+  version: 1,
+  scope: "project",
+  engine: "sidechain",
+  key: {
+    stem: "kick",
+    tap: "post-fader",
+    rule: "The kick stem after its fader, mute and solo, through the key highpass (key only, never in the audio). A cut or unsoloed kick does not duck."
+  },
+  targets: [
+    { id: "bass", label: "Bass", stems: ["bass"] },
+    { id: "music", label: "Music", stems: ["bass", "stab", "lead", "pad", "arp"] }
+  ],
+  vector: ["enabled", "target", "amountDb", "attackMs", "releaseMs", "mix", "thresholdDb", "ratio", "kneeDb", "keyHpfHz"],
+  parameters: [
+    { id: "enabled", label: "Sidechain", kind: "toggle", default: false },
+    { id: "target", label: "Target", kind: "choice", options: ["bass", "music"], default: "music" },
+    { id: "amountDb", label: "Amount", kind: "continuous", min: 0, max: 24, step: 0.5, default: 6, unit: "dB", taper: "linear" },
+    { id: "attackMs", label: "Attack", kind: "continuous", min: 0.1, max: 100, step: 0.1, default: 2, unit: "ms", taper: "log" },
+    { id: "releaseMs", label: "Release", kind: "continuous", min: 20, max: 1e3, step: 1, default: 180, unit: "ms", taper: "log" },
+    { id: "mix", label: "Mix", kind: "continuous", min: 0, max: 1, step: 0.01, default: 1, unit: "ratio", taper: "linear" },
+    { id: "thresholdDb", label: "Threshold", kind: "continuous", min: -60, max: 0, step: 0.5, default: -30, unit: "dB", taper: "linear" },
+    { id: "ratio", label: "Ratio", kind: "continuous", min: 1, max: 20, step: 0.1, default: 4, unit: "ratio", taper: "log" },
+    { id: "kneeDb", label: "Knee", kind: "continuous", min: 0, max: 12, step: 0.5, default: 6, unit: "dB", taper: "linear" },
+    { id: "keyHpfHz", label: "Key filter", kind: "continuous", min: 20, max: 500, step: 1, default: 20, unit: "Hz", taper: "log" }
+  ],
+  default: { enabled: false, target: "music", amountDb: 6, attackMs: 2, releaseMs: 180, mix: 1, thresholdDb: -30, ratio: 4, kneeDb: 6, keyHpfHz: 20 },
+  presets: [
+    { id: "subtle-space", name: "Subtle Space", values: { target: "music", amountDb: 3, attackMs: 5, releaseMs: 100, mix: 1, thresholdDb: -30, ratio: 4, kneeDb: 6, keyHpfHz: 20 } },
+    { id: "kick-space", name: "Kick Space", values: { target: "music", amountDb: 6, attackMs: 2, releaseMs: 180, mix: 1, thresholdDb: -30, ratio: 4, kneeDb: 6, keyHpfHz: 20 } },
+    { id: "deep-pump", name: "Deep Pump", values: { target: "music", amountDb: 12, attackMs: 2, releaseMs: 250, mix: 1, thresholdDb: -30, ratio: 4, kneeDb: 6, keyHpfHz: 20 } },
+    { id: "tight-bass", name: "Tight Bass", values: { target: "bass", amountDb: 6, attackMs: 2, releaseMs: 80, mix: 1, thresholdDb: -30, ratio: 4, kneeDb: 6, keyHpfHz: 20 } }
+  ],
+  presetRule: "Picking a preset turns the sidechain on and sets every value but `enabled` to the preset's, as one edit. The amount is a maximum: the threshold, ratio and knee decide how much of it the kick reaches. At -30 dB and 4:1 every library track's kick (peaks from -10.5 to +0.5 dBFS after the fader) reaches 12 dB. Starting points, set by measurement and not yet by listening.",
+  telemetry: "The engine reports the deepest gain reduction a target got (dB, 0 or negative, Mix included) and the loudest key (dBFS after the fader and key filter, -160 for silence) since the last read. A bypassed stage reports nothing (NaN), never 0 dB."
+};
+
+// frontend/lib/sidechain.ts
+var setting2 = projectSetting("sidechain", sidechain_default);
+var SIDECHAIN_VECTOR = setting2.keys;
+var SIDECHAIN_DEFAULT = setting2.defaults;
+var SIDECHAIN_SPECS = setting2.specs;
+var SIDECHAIN_PRESETS = setting2.presets;
+var SIDECHAIN_TARGETS = sidechain_default.targets;
+var sidechainSpec = setting2.spec;
+var readSidechain = setting2.read;
+var isDefaultSidechain = setting2.isDefault;
+var sidechainVector = setting2.vector;
+var matchSidechainPreset = setting2.matchPreset;
+var withSidechainPreset = setting2.withPreset;
+var withSidechainValue = setting2.withValue;
+function sidechainOf(project) {
+  return { ...project.sidechain ?? SIDECHAIN_DEFAULT };
 }
 
 // frontend/lib/contract.ts
 var PROJECT_FORMAT = "bckgrnd-msc/project";
-var PROJECT_VERSION = 6;
+var PROJECT_VERSION = 7;
 var PARAMETERS = parameters_default.parameters;
 var STEMS = parameters_default.stems;
 var byId = new Map(PARAMETERS.map((p) => [p.id, p]));
@@ -1250,6 +1333,7 @@ function migrateProject(raw, lookup) {
   }
   if (version < 5 && "harmony" in doc) throw new Error(`A version ${version} project cannot carry harmony.`);
   if (version < 6 && "dynamics" in doc) throw new Error(`A version ${version} project cannot carry dynamics.`);
+  if (version < 7 && "sidechain" in doc) throw new Error(`A version ${version} project cannot carry sidechain.`);
   const track = lookup(String(doc.trackId ?? ""));
   if (!track) throw new Error(`Unknown track: ${String(doc.trackId ?? "")}`);
   const fresh = projectFromTrack(track);
@@ -1278,6 +1362,7 @@ function migrateProject(raw, lookup) {
     harmony = readHarmony(doc.harmony);
   }
   const dynamics = version >= 6 && "dynamics" in doc ? readDynamics(doc.dynamics) : void 0;
+  const sidechain = version >= 7 && "sidechain" in doc ? readSidechain(doc.sidechain) : void 0;
   const out = {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
@@ -1306,7 +1391,8 @@ function migrateProject(raw, lookup) {
     locks: out.locks,
     scenes: out.scenes,
     ...harmony !== void 0 ? { harmony } : {},
-    ...dynamics !== void 0 ? { dynamics } : {}
+    ...dynamics !== void 0 ? { dynamics } : {},
+    ...sidechain !== void 0 ? { sidechain } : {}
   };
 }
 function fromLegacyPreset(preset) {
@@ -1340,12 +1426,15 @@ function fromLegacyPreset(preset) {
 // frontend/lib/snapshot.ts
 var RENDERER_VERSION = "project-renderer-1";
 var OLDEST_SNAPSHOT_PROJECT = 3;
+var FIELD_SINCE = [["harmony", 5], ["dynamics", 6], ["sidechain", 7]];
 function asCurrentVersion(project) {
   const p = project;
   if (!p || typeof p !== "object" || !Array.isArray(p.scenes?.slots)) return project;
-  if (p.version === 5 && !("dynamics" in p)) return { ...p, version: PROJECT_VERSION };
-  if (p.version === 4 && !("harmony" in p) && !("dynamics" in p)) return { ...p, version: PROJECT_VERSION };
-  if (p.version !== 3) return project;
+  const v = p.version;
+  if (typeof v === "number" && v >= 4 && v < PROJECT_VERSION) {
+    return FIELD_SINCE.some(([field, since]) => v < since && field in p) ? project : { ...p, version: PROJECT_VERSION };
+  }
+  if (v !== 3) return project;
   return {
     ...p,
     version: PROJECT_VERSION,
@@ -1431,6 +1520,11 @@ function applyProject(engine, snapshot, source) {
     if (!engine.set_dynamics(dynamicsVector(dynamicsOf(p)))) throw new Error("Engine rejected the project's compressor settings.");
   } else if (p.dynamics) {
     throw new Error("This engine has no mix bus compressor; the project needs one (version 1.1).");
+  }
+  if (engine.set_sidechain) {
+    if (!engine.set_sidechain(sidechainVector(sidechainOf(p)))) throw new Error("Engine rejected the project's sidechain settings.");
+  } else if (p.sidechain) {
+    throw new Error("This engine has no kick sidechain; the project needs one (version 1.1).");
   }
   if (engine.queue_scene(1, 0, sceneVector(p)) !== 0) throw new Error("Engine rejected project mix settings.");
   const lanes = LANE_IDS.flatMap((l) => p.patterns[l] ? [p.patterns[l]] : []);
@@ -3365,6 +3459,11 @@ export {
   RENDERER_VERSION,
   SCALE_IDS,
   SCENE_SLOTS2 as SCENE_SLOTS,
+  SIDECHAIN_DEFAULT,
+  SIDECHAIN_PRESETS,
+  SIDECHAIN_SPECS,
+  SIDECHAIN_TARGETS,
+  SIDECHAIN_VECTOR,
   SNAPS,
   STEPS_PER_BAR2 as STEPS_PER_BAR,
   applyProject,
@@ -3386,9 +3485,11 @@ export {
   generateMelody,
   harmonyChange,
   isDefaultDynamics,
+  isDefaultSidechain,
   kindGrid,
   landingOf,
   matchPreset,
+  matchSidechainPreset,
   migrateProject,
   onGrid,
   openArrangementText,
@@ -3397,6 +3498,7 @@ export {
   projectFromTrack,
   readDynamics,
   readHarmony,
+  readSidechain,
   readSnapshot,
   renderArrangement,
   renderContext,
@@ -3404,6 +3506,8 @@ export {
   resolvedArrangement,
   roman,
   sceneChanges,
+  sidechainOf,
+  sidechainVector,
   snapAt,
   snapshotOf,
   spanOf,
@@ -3416,5 +3520,6 @@ export {
   withFillStyles,
   withHarmony,
   withLength,
-  withPreset
+  withPreset,
+  withSidechainPreset
 };

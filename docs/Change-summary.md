@@ -1,5 +1,26 @@
 # Change Summary
 
+## Unreleased: 1.1 development (Night 24, 12-22-2026; not release-ready until reviewed)
+
+Stacked on Night 23 below; pairs with bckgrnd-msc `claude/amazing-meitner-sh85o0`. Not on
+npm, and not part of the 1.0 candidate.
+
+- Synced with `pnpm run resync` from bckgrnd-msc `2a2c158` (build `760642a5`, clean tree):
+  the kick sidechain stage in the engine (`0305369a…`, was `0a19961f…`),
+  `contracts/sidechain.json`, project version 7 and the shared runtime's `sidechain` readers.
+- Project files: v1–v7 read, v8 and newer refused by name, files never rewritten. A v7
+  project may carry `sidechain` (project-global; ADR-038 in the app, draft), rendered through
+  the app's own `applyProject()`. v6 → v7 changes only the version; a v6 file carrying one
+  is refused.
+- `bckgrnd_mix_under_voice` is unchanged. Its ducking follows the narration, on finished
+  music. A project whose sidechain is on keeps it: the music dips for the kick inside the
+  render, then the whole bed dips under the voice.
+- Fixtures: `project-v7-sidechain.bckgrnd.json` (the compressor file with Deep Pump on as
+  well); the refused future version is now `project-v8.bckgrnd.json`.
+- Vitest 111/111; parity 62/62 byte-identical (app and MCP, and the Night 23 bundle for the
+  40 stock renders); the packed package passes over stdio.
+- No new tool or tool input sets the sidechain.
+
 ## Unreleased: 1.1 development (Night 23, 12-16-2026; not release-ready until reviewed)
 
 Pairs with bckgrnd-msc's 1.1 branch `claude/night23-mix-bus-compression`. Not on npm; the

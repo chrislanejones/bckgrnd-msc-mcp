@@ -21,3 +21,5 @@ export { generateMelody, DEFAULT_MELODY, MELODY_GENERATOR, MELODY_LANES } from '
 export type { MelodySettings } from './melody.js';
 export { readDynamics, dynamicsVector, dynamicsOf, isDefaultDynamics, matchPreset, withPreset as withDynamicsPreset, DYNAMICS_DEFAULT, DYNAMICS_PRESETS, DYNAMICS_SPECS, DYNAMICS_VECTOR, } from './dynamics.js';
 export type { Dynamics, DynamicsPreset } from './dynamics.js';
+export { readSidechain, sidechainVector, sidechainOf, isDefaultSidechain, matchSidechainPreset, withSidechainPreset, SIDECHAIN_DEFAULT, SIDECHAIN_PRESETS, SIDECHAIN_SPECS, SIDECHAIN_TARGETS, SIDECHAIN_VECTOR, } from './sidechain.js';
+export type { Sidechain, SidechainPreset } from './sidechain.js';
