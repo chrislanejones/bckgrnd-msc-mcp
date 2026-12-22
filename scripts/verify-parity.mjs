@@ -83,16 +83,18 @@ const rows = [];
 let failed = 0;
 for (const sampleRate of [44100, 48000]) {
   const s = { ...settings, sampleRate };
-  for (const job of [...tracks.map((track) => ({ track })), ...files.map((f) => ({ file: join(root, f), label: f }))]) {
-    const full = { ...job, settings: s };
+  // Night 25: normalized exports too, one reaching its target and one held at the ceiling.
+  const normalized = [-23, -9].map((targetLufs) => ({ track: 'warehouse', label: `warehouse to ${targetLufs} LUFS`, normalize: { targetLufs, truePeakDbtp: -1 } }));
+  for (const { normalize, ...job } of [...tracks.map((track) => ({ track })), ...files.map((f) => ({ file: join(root, f), label: f })), ...normalized]) {
+    const full = { ...job, settings: { ...s, ...(normalize ? { normalize } : {}) } };
     const results = { app: await renderIn('app', full), mcp: await renderMcp(full) };
-    if (baseline && job.track) results.baseline = await renderIn('baseline', full);
+    if (baseline && job.track && !normalize) results.baseline = await renderIn('baseline', full);
     const ref = results.app;
     const same = Object.values(results).every((r) => r.sha256 === ref.sha256 && r.frames === ref.frames);
     const audible = job.label?.includes('silent') ? ref.peak === 0 : ref.peak > 0.01;
     if (!same || !audible) failed++;
-    rows.push({ item: job.track ?? job.label, rate: sampleRate, frames: ref.frames, peak: Number(ref.peak.toFixed(4)), sha256: ref.sha256, identical: same, ...Object.fromEntries(Object.entries(results).map(([k, r]) => [k, r.sha256.slice(0, 12)])) });
-    console.log(`${same && audible ? 'ok  ' : 'FAIL'}  ${String(sampleRate).padEnd(5)}  ${(job.track ?? job.label).padEnd(46)} ${ref.frames} frames  peak ${ref.peak.toFixed(3)}  ${Object.entries(results).map(([k, r]) => `${k}=${r.sha256.slice(0, 12)}`).join(' ')}`);
+    rows.push({ item: job.label ?? job.track, rate: sampleRate, frames: ref.frames, peak: Number(ref.peak.toFixed(4)), sha256: ref.sha256, identical: same, ...Object.fromEntries(Object.entries(results).map(([k, r]) => [k, r.sha256.slice(0, 12)])) });
+    console.log(`${same && audible ? 'ok  ' : 'FAIL'}  ${String(sampleRate).padEnd(5)}  ${(job.label ?? job.track).padEnd(46)} ${ref.frames} frames  peak ${ref.peak.toFixed(3)}  ${Object.entries(results).map(([k, r]) => `${k}=${r.sha256.slice(0, 12)}`).join(' ')}`);
   }
 }
 
@@ -138,22 +140,23 @@ const arrangementJobs = [
   { track: 'glass', shape: 'corporate', length_bars: 40 },
   { track: 'rain', shape: 'podcast', length_bars: 32 },
   { track: 'acid', shape: 'peaks', length_bars: 40, seed: 3 },
+  { track: 'tape', shape: 'intro', length_bars: 8, normalize_lufs: -16 },
 ];
-for (const job of arrangementJobs) {
+for (const { normalize_lufs, ...job } of arrangementJobs) {
   const path = join(folder, `${job.track}-${job.shape}.arrangement.json`);
   const made = await mcpClient.callTool({ name: 'bckgrnd_create_arrangement', arguments: { ...job, output_path: path } });
   if (made.isError) throw new Error(made.content[0].text);
   const arrangement = JSON.parse(readFileSync(path, 'utf8'));
   for (const sampleRate of [44100, 48000]) {
-    const settings = { sampleRate, tail: true };
+    const settings = { sampleRate, tail: true, ...(normalize_lufs ? { normalize: { targetLufs: normalize_lufs, truePeakDbtp: -1 } } : {}) };
     const out = join(folder, `${job.track}-${job.shape}-${sampleRate}.wav`);
-    const mcp = await mcpClient.callTool({ name: 'bckgrnd_render_arrangement', arguments: { arrangement_path: path, sample_rate: sampleRate, tail: true, output_path: out } });
+    const mcp = await mcpClient.callTool({ name: 'bckgrnd_render_arrangement', arguments: { arrangement_path: path, sample_rate: sampleRate, tail: true, output_path: out, ...(normalize_lufs ? { normalize_lufs } : {}) } });
     if (mcp.isError) throw new Error(mcp.content[0].text);
     const results = { app: await renderArrangementIn('app', arrangement, settings), mcp: { sha256: sha(readFileSync(out)), frames: mcp.structuredContent.frames, peak: mcp.structuredContent.peak } };
     const ref = results.app;
     const same = Object.values(results).every((r) => r.sha256 === ref.sha256 && r.frames === ref.frames);
     if (!same || !(ref.peak > 0.01)) failed++;
-    const item = `arrangement ${job.track} ${job.shape} ${job.length_bars} bars`;
+    const item = `arrangement ${job.track} ${job.shape} ${job.length_bars} bars${normalize_lufs ? ` to ${normalize_lufs}` : ''}`;
     rows.push({ item, rate: sampleRate, frames: ref.frames, peak: Number(ref.peak.toFixed(4)), sha256: ref.sha256, identical: same, app: ref.sha256.slice(0, 12), mcp: results.mcp.sha256.slice(0, 12) });
     console.log(`${same ? 'ok  ' : 'FAIL'}  ${String(sampleRate).padEnd(5)}  ${item.padEnd(46)} ${ref.frames} frames  peak ${ref.peak.toFixed(3)}  app=${ref.sha256.slice(0, 12)} mcp=${results.mcp.sha256.slice(0, 12)}`);
   }

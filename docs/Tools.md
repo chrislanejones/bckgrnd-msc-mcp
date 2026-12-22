@@ -85,7 +85,8 @@ Give exactly one of `track` or `music_path`, directly or through a saved preset.
 | `output_path` | string | next to the voice | Must end in `.mp3` or `.wav` |
 | `overwrite` | boolean | `false` | Replace `output_path` if it exists |
 
-Returns `{ path, voice_seconds, total_seconds, music, music_db, loudness_lufs, voice_lufs, music_lufs, voice_gain_db, music_gain_db, duck, ducking, arrangement, cut, lead_in_seconds, tail_seconds, output_lufs, output_true_peak_dbfs }`. When applicable, also returns `preset`, `final_lufs`, `true_peak_dbfs` and `mastering_target_met`.
+Returns `{ path, voice_seconds, total_seconds, music, music_db, loudness_lufs, voice_lufs, music_lufs, voice_gain_db, music_gain_db, duck, ducking, arrangement, cut, lead_in_seconds, tail_seconds, output_lufs, output_true_peak_dbfs }`. When applicable, also returns `preset`, `final_lufs`, `true_peak_dbfs`, `mastering_target_met` and `mastering_mode`
+(`linear` or `dynamic`; [Levels](Levels.md#optional-final-mastering)).
 
 The default output is `<voice name>.with-<track>.mp3` in the voice file's folder.
 `voice_lufs` and `music_lufs` are what was measured before anything was turned up
@@ -256,9 +257,10 @@ name and warnings. It never changes the file.
 `bckgrnd_render_project` accepts `project_path`, required `seconds` (0–600),
 `start_seconds` (0–600), `fade_in_seconds` (default 0), `fade_out_seconds` (0.02),
 `tail_seconds` (0–30), `sample_rate` (44100 or 48000, default 48000), optional
+`normalize_lufs` and `normalize_true_peak_dbtp` ([Levels](Levels.md#loudness-of-project-and-arrangement-renders)),
 `output_path` and `overwrite` (false). Fades must fit within the musical range.
 Output is atomic PCM16 stereo WAV; cancellation publishes no partial file. Results
-include path, revision/build identity, frames, duration, peak/RMS and render time.
+include path, revision/build identity, frames, duration, peak/RMS, loudness and render time.
 Malformed patterns, unknown formats/versions and missing dependencies fail first.
 
 Project versions come from the vendored contract (`contracts/project.schema.json`),
@@ -355,8 +357,9 @@ Returns `{ path, arrangement, applied: [{ op, id? }], events, timeline, conflict
 |---|---|---|---|
 | `sample_rate` | 44100 or 48000 | 48000 | The WAV's rate |
 | `tail` | boolean | true | Exactly 2 s of effect tail after the music |
+| `normalize_lufs`, `normalize_true_peak_dbtp` | number | off, -1 | Normalize with one gain, as the app's export does ([Levels](Levels.md#loudness-of-project-and-arrangement-renders)) |
 | `output_path`, `overwrite` | string, boolean | new file, false | Where the `.wav` goes |
 
-Returns `{ path, sha256, frames, music_frames, tail_frames, sample_rate, seconds, music_seconds, nominal_music_seconds, bytes, length_bars, bpm, format, peak, peak_dbfs, rms, renderer, slots_from, notes, render_ms, app_commit, build_id, warnings }`.
+Returns `{ path, sha256, frames, music_frames, tail_frames, sample_rate, seconds, music_seconds, nominal_music_seconds, bytes, length_bars, bpm, format, peak, peak_dbfs, rms, loudness, renderer, slots_from, notes, render_ms, app_commit, build_id, warnings }`.
 Reports progress; cancellation publishes nothing.
 

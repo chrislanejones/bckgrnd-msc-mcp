@@ -89,7 +89,16 @@ it('masters the actual WAV and MP3 exports to the requested loudness and peak ce
     expect(measured.output_true_peak_dbfs).toBeLessThanOrEqual(-1.9);
     expect(result.mastering_target_met).toBe(true);
     expect(result.output_lufs).toBe(measured.output_lufs);
+    expect(result.mastering_mode).toBe('linear');
   }
+}, 30_000);
+
+it('says so when mastering had to move the gain, and stays quiet when it did no mastering', async () => {
+  // Far louder than one gain can go under the ceiling: ffmpeg leaves linear mode by itself.
+  const loud = await call('bckgrnd_mix_under_voice', { voice_path: voice, track: 'rain', final_lufs: -10, true_peak_dbfs: -2, output_path: join(dir, 'pushed.wav') });
+  expect(loud.mastering_mode).toBe('dynamic');
+  const plain = await call('bckgrnd_mix_under_voice', { voice_path: voice, track: 'rain', output_path: join(dir, 'plain-mode.wav') });
+  expect(plain).not.toHaveProperty('mastering_mode');
 }, 30_000);
 
 function samples(path: string): Float32Array {

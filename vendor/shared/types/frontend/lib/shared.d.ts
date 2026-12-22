@@ -23,3 +23,5 @@ export { readDynamics, dynamicsVector, dynamicsOf, isDefaultDynamics, matchPrese
 export type { Dynamics, DynamicsPreset } from './dynamics.js';
 export { readSidechain, sidechainVector, sidechainOf, isDefaultSidechain, matchSidechainPreset, withSidechainPreset, SIDECHAIN_DEFAULT, SIDECHAIN_PRESETS, SIDECHAIN_SPECS, SIDECHAIN_TARGETS, SIDECHAIN_VECTOR, } from './sidechain.js';
 export type { Sidechain, SidechainPreset } from './sidechain.js';
+export { checkNormalize, normalizeGainDb, LOUDNESS_TARGETS, LOUDNESS_LIMITS } from './loudness.js';
+export type { NormalizeSettings, LoudnessResult, LoudnessTarget, FileLoudness } from './loudness.js';

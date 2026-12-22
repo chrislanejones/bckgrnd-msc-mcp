@@ -339,6 +339,15 @@ export class Engine {
         return ret !== 0;
     }
     /**
+     * A meter at this engine's rate (`contracts/loudness.json`). It is the caller's: the
+     * engine never feeds it, so asking for one changes nothing the engine plays.
+     * @returns {LoudnessMeter}
+     */
+    loudness_meter() {
+        const ret = wasm.engine_loudness_meter(this.__wbg_ptr);
+        return LoudnessMeter.__wrap(ret);
+    }
+    /**
      * @param {number} sample_rate
      * @returns {Engine}
      */
@@ -1071,6 +1080,58 @@ export class Engine {
     }
 }
 if (Symbol.dispose) Engine.prototype[Symbol.dispose] = Engine.prototype.free;
+
+/**
+ * One stereo meter.
+ */
+export class LoudnessMeter {
+    static __wrap(ptr) {
+        const obj = Object.create(LoudnessMeter.prototype);
+        obj.__wbg_ptr = ptr;
+        LoudnessMeterFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        LoudnessMeterFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_loudnessmeter_free(ptr, 0);
+    }
+    /**
+     * Measure one block. The slices are read, never written.
+     * @param {Float32Array} left
+     * @param {Float32Array} right
+     */
+    process(left, right) {
+        const ptr0 = passArrayF32ToWasm0(left, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(right, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.loudnessmeter_process(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * Momentary, short-term and integrated LUFS, the true peak in dBTP and the seconds
+     * measured. NaN is "no reading yet" (a window not filled, nothing over the gate);
+     * `SILENCE` is a measured silence.
+     * @param {Float32Array} out
+     */
+    read_into(out) {
+        var ptr0 = passArrayF32ToWasm0(out, wasm.__wbindgen_malloc);
+        var len0 = WASM_VECTOR_LEN;
+        wasm.loudnessmeter_read_into(this.__wbg_ptr, ptr0, len0, out);
+    }
+    /**
+     * Start again, as new.
+     */
+    reset() {
+        wasm.loudnessmeter_reset(this.__wbg_ptr);
+    }
+}
+if (Symbol.dispose) LoudnessMeter.prototype[Symbol.dispose] = LoudnessMeter.prototype.free;
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -1099,6 +1160,9 @@ function __wbg_get_imports() {
 const EngineFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_engine_free(ptr, 1));
+const LoudnessMeterFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_loudnessmeter_free(ptr, 1));
 
 function getArrayU8FromWasm0(ptr, len) {
     ptr = ptr >>> 0;

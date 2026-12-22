@@ -169,6 +169,11 @@ export class Engine {
     levels_into(out: Float32Array): void;
     levels_json(): string;
     load_track_wasm(json: string): boolean;
+    /**
+     * A meter at this engine's rate (`contracts/loudness.json`). It is the caller's: the
+     * engine never feeds it, so asking for one changes nothing the engine plays.
+     */
+    loudness_meter(): LoudnessMeter;
     static new(sample_rate: number): Engine;
     constructor(sample_rate: number);
     nudge(dir: number): void;
@@ -566,11 +571,35 @@ export class Engine {
     visual_step(): number;
 }
 
+/**
+ * One stereo meter.
+ */
+export class LoudnessMeter {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Measure one block. The slices are read, never written.
+     */
+    process(left: Float32Array, right: Float32Array): void;
+    /**
+     * Momentary, short-term and integrated LUFS, the true peak in dBTP and the seconds
+     * measured. NaN is "no reading yet" (a window not filled, nothing over the gate);
+     * `SILENCE` is a measured silence.
+     */
+    read_into(out: Float32Array): void;
+    /**
+     * Start again, as new.
+     */
+    reset(): void;
+}
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_engine_free: (a: number, b: number) => void;
+    readonly __wbg_loudnessmeter_free: (a: number, b: number) => void;
     readonly engine_active_build: (a: number) => number;
     readonly engine_active_fill: (a: number) => number;
     readonly engine_arrangement_end_offset: (a: number) => number;
@@ -600,6 +629,7 @@ export interface InitOutput {
     readonly engine_levels_into: (a: number, b: number, c: number, d: any) => void;
     readonly engine_levels_json: (a: number) => [number, number];
     readonly engine_load_track_wasm: (a: number, b: number, c: number) => number;
+    readonly engine_loudness_meter: (a: number) => number;
     readonly engine_new: (a: number) => number;
     readonly engine_new_wasm: (a: number) => number;
     readonly engine_nudge: (a: number, b: number) => void;
@@ -662,6 +692,9 @@ export interface InitOutput {
     readonly engine_take_sidechain_key: (a: number) => number;
     readonly engine_take_sidechain_reduction: (a: number) => number;
     readonly engine_visual_step: (a: number) => number;
+    readonly loudnessmeter_process: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly loudnessmeter_read_into: (a: number, b: number, c: number, d: any) => void;
+    readonly loudnessmeter_reset: (a: number) => void;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

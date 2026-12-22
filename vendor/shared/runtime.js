@@ -1175,9 +1175,9 @@ function factoryScene(track, recipeId, slot, revision = 1) {
   const stems = {};
   for (const id of STEMS) {
     const rule = recipe.stems[id] ?? {};
-    const level = track.mix[id] ?? 0.8;
+    const level2 = track.mix[id] ?? 0.8;
     stems[id] = {
-      volume: Math.max(0, Math.min(1, level * (rule.scale ?? 1))),
+      volume: Math.max(0, Math.min(1, level2 * (rule.scale ?? 1))),
       send: defaultSend(id),
       muted: Boolean(rule.cut ?? false),
       solo: false
@@ -1273,10 +1273,10 @@ function readScenes(raw, version = PROJECT_VERSION) {
           fail2(`slot ${slot} stem ${id} must have volume, send, muted and solo`);
         }
         const e = entry;
-        for (const level of ["volume", "send"]) {
-          const v = e[level];
+        for (const level2 of ["volume", "send"]) {
+          const v = e[level2];
           if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 1) {
-            fail2(`slot ${slot} stem ${id} ${level} must be a number from 0 to 1`);
+            fail2(`slot ${slot} stem ${id} ${level2} must be a number from 0 to 1`);
           }
         }
         if (typeof e.muted !== "boolean" || typeof e.solo !== "boolean") {
@@ -1508,6 +1508,78 @@ function sceneVector(mix) {
   return out;
 }
 
+// contracts/loudness.json
+var loudness_default = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  $comment: "Loudness metering and export normalization (version 1.1, ADR-039, docs/NIGHT25_SPEC.md). The meter is engine-core/src/loudness.rs, the one implementation for the live readout, the app's exports and the MCP's project and arrangement renders. Normalization is a choice made for one export: it is not project data, no project, scene, take or arrangement carries it, and the default is none. Read by frontend/lib/loudness.ts, engine-core/tests/loudness_contract.rs and the MCP.",
+  contract: "bckgrnd-msc/loudness",
+  version: 1,
+  scope: "export",
+  standard: "ITU-R BS.1770-4 (K-weighting, gating, true peak) with the EBU R128 windows",
+  reading: ["momentaryLufs", "shortTermLufs", "integratedLufs", "truePeakDbtp", "seconds"],
+  noReading: "NaN: the window is not filled, or nothing passed the gate. -160 is measured silence. Neither is ever shown as a level.",
+  silence: -160,
+  absoluteGateLufs: -70,
+  relativeGateLu: -10,
+  momentarySeconds: 0.4,
+  shortTermSeconds: 3,
+  parameters: [
+    { id: "targetLufs", label: "Target", min: -30, max: -9, default: -16, unit: "LUFS" },
+    { id: "truePeakDbtp", label: "Ceiling", min: -9, max: -0.5, default: -1, unit: "dBTP" }
+  ],
+  targets: [
+    { id: "streaming", label: "Streaming", targetLufs: -14, truePeakDbtp: -1 },
+    { id: "podcast", label: "Podcast", targetLufs: -16, truePeakDbtp: -1 },
+    { id: "broadcast", label: "Broadcast", targetLufs: -23, truePeakDbtp: -1 }
+  ],
+  normalizeRule: "One constant gain over the whole file: the target minus the measured integrated loudness, or less when that would lift the true peak past the ceiling. Rounded down to 0.01 dB. Never a limiter, a compressor or a moving gain, so the mix's dynamics are unchanged; a file held under its target by the ceiling says so. A file with no integrated loudness (silent, or under 0.4 s) is written as mixed, and says so.",
+  toleranceLu: 0.1
+};
+
+// frontend/lib/loudness.ts
+var LOUDNESS_GATE = loudness_default.absoluteGateLufs;
+var LOUDNESS_TARGETS = loudness_default.targets;
+var LOUDNESS_READING = loudness_default.reading;
+var LOUDNESS_READING_LENGTH = LOUDNESS_READING.length;
+var limits = (id) => loudness_default.parameters.find((p) => p.id === id);
+var LOUDNESS_LIMITS = { targetLufs: limits("targetLufs"), truePeakDbtp: limits("truePeakDbtp") };
+var level = (v) => v !== void 0 && Number.isFinite(v) && v > loudness_default.silence ? v : null;
+function readMeter(meter) {
+  const out = new Float32Array(LOUDNESS_READING_LENGTH);
+  meter.read_into(out);
+  return { integratedLufs: level(out[2]), truePeakDbtp: level(out[3]) };
+}
+function checkNormalize(n) {
+  for (const key of ["targetLufs", "truePeakDbtp"]) {
+    const { min, max } = LOUDNESS_LIMITS[key];
+    if (typeof n[key] !== "number" || !(n[key] >= min && n[key] <= max)) throw new Error(`Invalid loudness setting: ${key} must be between ${min} and ${max}.`);
+  }
+  return { targetLufs: n.targetLufs, truePeakDbtp: n.truePeakDbtp };
+}
+function normalizeGainDb(before, n) {
+  if (before.integratedLufs === null || before.truePeakDbtp === null) return 0;
+  const gain = Math.min(n.targetLufs - before.integratedLufs, n.truePeakDbtp - before.truePeakDbtp);
+  return Math.floor(gain * 100) / 100;
+}
+var lufsText = (v) => `${signed(v)} LUFS`;
+var peakText = (v) => `${signed(v)} dBTP`;
+var signed = (v) => Math.abs(v) < 0.05 ? "0.0" : `${v < 0 ? "\u2212" : "+"}${Math.abs(v).toFixed(1)}`;
+async function withLoudness(normalize, progress, pass) {
+  if (!normalize) {
+    const { measured: measured2, ...result2 } = await pass(1, true, progress);
+    return { result: result2, loudness: measured2 && { ...measured2, normalize: null } };
+  }
+  const n = checkNormalize(normalize);
+  const before = (await pass(1, false, (p) => progress?.(Math.floor(p / 2)))).measured;
+  if (!before) throw new Error("This engine has no loudness meter; normalizing needs one (version 1.1).");
+  const gainDb = normalizeGainDb(before, n);
+  const { measured, ...result } = await pass(10 ** (gainDb / 20), true, (p) => progress?.(50 + Math.floor(p / 2)));
+  const after = measured;
+  const reached = after.integratedLufs !== null && Math.abs(after.integratedLufs - n.targetLufs) <= loudness_default.toleranceLu;
+  const note = reached ? null : after.integratedLufs === null ? "Too quiet or too short to measure, so the level was left as mixed." : `Held at ${lufsText(after.integratedLufs)} by the ${peakText(n.truePeakDbtp)} ceiling; ${lufsText(n.targetLufs)} would need limiting.`;
+  return { result, loudness: { ...after, normalize: { ...n, gainDb, before, reached, note } } };
+}
+
 // frontend/lib/project-renderer.ts
 var DEFAULT_RENDER = { startSeconds: 0, seconds: 30, fadeInSeconds: 0, fadeOutSeconds: 0.02, tailSeconds: 0, sampleRate: 48e3 };
 function applyProject(engine, snapshot, source) {
@@ -1531,6 +1603,15 @@ function applyProject(engine, snapshot, source) {
   if (lanes.length && engine.queue_patterns(2, 0, 0, compileLanes(lanes)) !== 0) throw new Error("Engine rejected project patterns.");
 }
 async function renderProject(EngineClass, snapshot, source, settings, signal, progress) {
+  const { normalize, ...range } = settings;
+  const { result, loudness } = await withLoudness(
+    normalize,
+    progress,
+    (gain, write, report) => renderPass(EngineClass, snapshot, source, range, gain, write, signal, report)
+  );
+  return { ...result, loudness };
+}
+async function renderPass(EngineClass, snapshot, source, settings, level2, write, signal, progress) {
   const s = { ...settings };
   for (const [key, value] of Object.entries(s)) if (!Number.isFinite(value) || value < 0) throw new Error(`Invalid export setting: ${key}.`);
   if (![44100, 48e3].includes(s.sampleRate) || s.seconds <= 0 || s.seconds > 600 || s.startSeconds > 600 || s.tailSeconds > 30 || s.fadeInSeconds + s.fadeOutSeconds > s.seconds) throw new Error("Unsupported export range, sample rate, fade or tail. Maximum range is ten minutes.");
@@ -1538,7 +1619,7 @@ async function renderProject(EngineClass, snapshot, source, settings, signal, pr
   const musicFrames = Math.round(s.seconds * s.sampleRate);
   const frames = musicFrames + Math.round(s.tailSeconds * s.sampleRate);
   const skip = Math.round(s.startSeconds * s.sampleRate);
-  const wav = new Uint8Array(44 + frames * 4);
+  const wav = new Uint8Array(44 + (write ? frames * 4 : 0));
   const view = new DataView(wav.buffer);
   const text = (offset, value) => [...value].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
   text(0, "RIFF");
@@ -1555,6 +1636,9 @@ async function renderProject(EngineClass, snapshot, source, settings, signal, pr
   text(36, "data");
   view.setUint32(40, frames * 4, true);
   const engine = new EngineClass(s.sampleRate);
+  const meter = engine.loudness_meter?.();
+  const heardL = new Float32Array(128), heardR = new Float32Array(128);
+  let measured = null;
   let peak = 0;
   let sum = 0;
   try {
@@ -1568,11 +1652,12 @@ async function renderProject(EngineClass, snapshot, source, settings, signal, pr
       const boundary = at < skip + musicFrames ? skip + musicFrames : skip + frames;
       const count = Math.min(128, boundary - at);
       engine.process(left.subarray(0, count), right.subarray(0, count));
+      let heard = 0;
       for (let i = 0; i < count; i++) {
         const n = at + i - skip;
         if (n < 0 || n >= frames) continue;
         const fadeIn = s.fadeInSeconds * s.sampleRate, fadeOut = s.fadeOutSeconds * s.sampleRate;
-        let gain = 1;
+        let gain = level2;
         if (fadeIn > 0 && n < fadeIn) gain *= 0.5 - 0.5 * Math.cos(Math.PI * n / fadeIn);
         if (fadeOut > 0 && frames - 1 - n < fadeOut) gain *= 0.5 - 0.5 * Math.cos(Math.PI * (frames - 1 - n) / fadeOut);
         for (let ch = 0; ch < 2; ch++) {
@@ -1580,9 +1665,13 @@ async function renderProject(EngineClass, snapshot, source, settings, signal, pr
           if (!Number.isFinite(value)) throw new Error("Engine produced a non-finite sample. Export discarded.");
           peak = Math.max(peak, Math.abs(value));
           sum += value * value;
-          view.setInt16(44 + n * 4 + ch * 2, Math.round(Math.max(-1, Math.min(1, value)) * 32767), true);
+          const pcm = Math.round(Math.max(-1, Math.min(1, value)) * 32767);
+          if (write) view.setInt16(44 + n * 4 + ch * 2, pcm, true);
+          (ch ? heardR : heardL)[heard] = pcm / 32768;
         }
+        heard++;
       }
+      if (meter && heard) meter.process(heardL.subarray(0, heard), heardR.subarray(0, heard));
       at += count;
       if (at >= yieldAt) {
         yieldAt = at + 16384;
@@ -1591,12 +1680,15 @@ async function renderProject(EngineClass, snapshot, source, settings, signal, pr
         signal?.throwIfAborted();
       }
     }
+    if (meter) measured = readMeter(meter);
   } finally {
+    meter?.free();
     engine.free();
   }
   signal?.throwIfAborted();
   progress?.(100);
   return {
+    measured,
     wav,
     projectId: snapshot.id,
     revision: snapshot.revision,
@@ -3167,6 +3259,11 @@ function compileForRender(input) {
   return compileArrangement(input.arrangement, ctx);
 }
 async function renderArrangement(EngineClass, input, settings, opts = {}) {
+  const { result, loudness } = await withLoudness(settings.normalize, opts.progress, (gain, write, progress) => renderPass2(EngineClass, input, settings, gain, write ? { ...opts, progress } : { signal: opts.signal, progress, chunk: () => {
+  } }));
+  return { ...result, loudness };
+}
+async function renderPass2(EngineClass, input, settings, level2, opts) {
   const { signal, progress } = opts;
   const rate = settings.sampleRate;
   if (!ARRANGEMENT_RATES.includes(rate)) throw new Error("Arrangements export at 44.1 or 48 kHz.");
@@ -3186,14 +3283,17 @@ async function renderArrangement(EngineClass, input, settings, opts = {}) {
   let written = 0;
   let peak = 0;
   let sum = 0;
+  const meter = engine.loudness_meter?.();
+  const heardL = new Float32Array(128), heardR = new Float32Array(128);
+  let measured = null;
   const emit = (frames, totalFrames) => {
     const pcm = new Uint8Array(frames * BYTES_PER_FRAME);
     const view = new DataView(pcm.buffer);
     for (let i = 0; i < frames; i++) {
       const n = written + i;
-      let gain = 1;
+      let gain = level2;
       if (totalFrames !== null && fadeFrames > 0 && totalFrames - 1 - n < fadeFrames) {
-        gain = 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, totalFrames - 1 - n) / fadeFrames);
+        gain *= 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, totalFrames - 1 - n) / fadeFrames);
       }
       for (let ch = 0; ch < 2; ch++) {
         const value = pending[i * 2 + ch] * gain;
@@ -3201,8 +3301,11 @@ async function renderArrangement(EngineClass, input, settings, opts = {}) {
         const a = Math.abs(value);
         if (a > peak) peak = a;
         sum += value * value;
-        view.setInt16(i * 4 + ch * 2, Math.round(Math.max(-1, Math.min(1, value)) * 32767), true);
+        const pcm16 = Math.round(Math.max(-1, Math.min(1, value)) * 32767);
+        view.setInt16(i * 4 + ch * 2, pcm16, true);
+        (ch ? heardR : heardL)[i & 127] = pcm16 / 32768;
       }
+      if (meter && ((i & 127) === 127 || i === frames - 1)) meter.process(heardL.subarray(0, (i & 127) + 1), heardR.subarray(0, (i & 127) + 1));
     }
     pending.copyWithin(0, frames * 2, held * 2);
     held -= frames;
@@ -3259,12 +3362,15 @@ async function renderArrangement(EngineClass, input, settings, opts = {}) {
       }
     }
     while (held > 0) emit(Math.min(held, CHUNK_FRAMES), total);
+    if (meter) measured = readMeter(meter);
   } finally {
+    meter?.free();
     engine.free();
   }
   signal?.throwIfAborted();
   progress?.(100);
   return {
+    measured,
     header: wavHeader(total, rate),
     chunks,
     frames: total,
@@ -3452,6 +3558,8 @@ export {
   HARMONY_LANES,
   KEY_NAMES,
   LENGTHS,
+  LOUDNESS_LIMITS,
+  LOUDNESS_TARGETS,
   MAX_BARS,
   MELODY_GENERATOR,
   MELODY_LANES,
@@ -3468,6 +3576,7 @@ export {
   STEPS_PER_BAR2 as STEPS_PER_BAR,
   applyProject,
   canonical,
+  checkNormalize,
   chordAt,
   chordName,
   compileArrangement,
@@ -3491,6 +3600,7 @@ export {
   matchPreset,
   matchSidechainPreset,
   migrateProject,
+  normalizeGainDb,
   onGrid,
   openArrangementText,
   originalHarmony,

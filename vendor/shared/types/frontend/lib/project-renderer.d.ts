@@ -1,4 +1,5 @@
 import { type Snapshot } from './snapshot.js';
+import { type Meter, type NormalizeSettings } from './loudness.js';
 import type { TrackArrangement } from './types.js';
 export type RenderSettings = {
     startSeconds: number;
@@ -7,6 +8,8 @@ export type RenderSettings = {
     fadeOutSeconds: number;
     tailSeconds: number;
     sampleRate: number;
+    /** Bring the file to a loudness with one constant gain (Night 25). Absent or null: as mixed. */
+    normalize?: NormalizeSettings | null;
 };
 export declare const DEFAULT_RENDER: RenderSettings;
 export interface RenderEngine {
@@ -26,17 +29,20 @@ export interface RenderEngine {
     set_dynamics?(values: Float32Array): boolean;
     /** The kick sidechain (Night 24). Engines before it lack it. */
     set_sidechain?(values: Float32Array): boolean;
+    /** A loudness meter at the engine's rate (Night 25). Engines before it lack it. */
+    loudness_meter?(): Meter;
 }
 export declare function applyProject(engine: RenderEngine, snapshot: Snapshot, source: TrackArrangement): void;
 export declare function renderProject(EngineClass: new (rate: number) => RenderEngine, snapshot: Snapshot, source: TrackArrangement, settings: RenderSettings, signal?: AbortSignal, progress?: (percent: number) => void): Promise<{
-    wav: Uint8Array<ArrayBuffer>;
-    projectId: string;
+    loudness: import("./loudness").LoudnessResult | null;
     revision: number;
-    renderer: string;
-    frames: number;
-    sampleRate: number;
     seconds: number;
     format: string;
+    renderer: string;
+    sampleRate: number;
+    wav: Uint8Array<ArrayBuffer>;
+    projectId: string;
+    frames: number;
     peak: number;
     rms: number;
     warnings: string[];

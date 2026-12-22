@@ -2,6 +2,7 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const __wbg_engine_free: (a: number, b: number) => void;
+export const __wbg_loudnessmeter_free: (a: number, b: number) => void;
 export const engine_active_build: (a: number) => number;
 export const engine_active_fill: (a: number) => number;
 export const engine_arrangement_end_offset: (a: number) => number;
@@ -31,6 +32,7 @@ export const engine_jump: (a: number, b: number) => void;
 export const engine_levels_into: (a: number, b: number, c: number, d: any) => void;
 export const engine_levels_json: (a: number) => [number, number];
 export const engine_load_track_wasm: (a: number, b: number, c: number) => number;
+export const engine_loudness_meter: (a: number) => number;
 export const engine_new: (a: number) => number;
 export const engine_new_wasm: (a: number) => number;
 export const engine_nudge: (a: number, b: number) => void;
@@ -93,6 +95,9 @@ export const engine_take_events_into: (a: number, b: number, c: number, d: any) 
 export const engine_take_sidechain_key: (a: number) => number;
 export const engine_take_sidechain_reduction: (a: number) => number;
 export const engine_visual_step: (a: number) => number;
+export const loudnessmeter_process: (a: number, b: number, c: number, d: number, e: number) => void;
+export const loudnessmeter_read_into: (a: number, b: number, c: number, d: any) => void;
+export const loudnessmeter_reset: (a: number) => void;
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_free: (a: number, b: number, c: number) => void;
