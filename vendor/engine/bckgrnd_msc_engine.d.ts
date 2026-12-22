@@ -512,6 +512,14 @@ export class Engine {
      */
     set_scene(values: Float32Array): boolean;
     set_send_index(index: number, amount: number): void;
+    /**
+     * The kick sidechain (Night 24): enabled (0 or 1), target (0 bass, 1 music), amount
+     * dB, attack ms, release ms, mix 0..1, threshold dB, ratio, knee dB, key highpass Hz,
+     * in that order (`contracts/sidechain.json` `vector`). Returns false, changing
+     * nothing, unless all ten are finite and in range. Project-global, and kept, as
+     * [`Engine::set_dynamics`] is. It does not touch the track's built-in pump.
+     */
+    set_sidechain(values: Float32Array): boolean;
     set_solo_index(index: number, solo: boolean): void;
     /**
      * Hardware-style balance, 0..1: 0.5 (center) leaves both channels at unity,
@@ -545,6 +553,16 @@ export class Engine {
      * that did not fit stay queued.
      */
     take_events_into(out: Float64Array): number;
+    /**
+     * The loudest kick the sidechain heard since the last call, in dBFS after the fader
+     * and the key filter (-160 for silence), or NaN if it did not run (bypassed).
+     */
+    take_sidechain_key(): number;
+    /**
+     * The deepest gain reduction the kick sidechain gave its targets since the last
+     * call, in dB (0 or negative, Mix included), or NaN if it did not run (bypassed).
+     */
+    take_sidechain_reduction(): number;
     visual_step(): number;
 }
 
@@ -631,6 +649,7 @@ export interface InitOutput {
     readonly engine_set_reverb_mix: (a: number, b: number) => void;
     readonly engine_set_scene: (a: number, b: number, c: number) => number;
     readonly engine_set_send_index: (a: number, b: number, c: number) => void;
+    readonly engine_set_sidechain: (a: number, b: number, c: number) => number;
     readonly engine_set_solo_index: (a: number, b: number, c: number) => void;
     readonly engine_set_stereo_balance: (a: number, b: number) => void;
     readonly engine_set_stereo_mode: (a: number, b: number) => void;
@@ -640,6 +659,8 @@ export interface InitOutput {
     readonly engine_stop: (a: number) => void;
     readonly engine_take_dynamics_reduction: (a: number) => number;
     readonly engine_take_events_into: (a: number, b: number, c: number, d: any) => number;
+    readonly engine_take_sidechain_key: (a: number) => number;
+    readonly engine_take_sidechain_reduction: (a: number) => number;
     readonly engine_visual_step: (a: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;

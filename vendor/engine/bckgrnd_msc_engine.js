@@ -958,6 +958,21 @@ export class Engine {
         wasm.engine_set_send_index(this.__wbg_ptr, index, amount);
     }
     /**
+     * The kick sidechain (Night 24): enabled (0 or 1), target (0 bass, 1 music), amount
+     * dB, attack ms, release ms, mix 0..1, threshold dB, ratio, knee dB, key highpass Hz,
+     * in that order (`contracts/sidechain.json` `vector`). Returns false, changing
+     * nothing, unless all ten are finite and in range. Project-global, and kept, as
+     * [`Engine::set_dynamics`] is. It does not touch the track's built-in pump.
+     * @param {Float32Array} values
+     * @returns {boolean}
+     */
+    set_sidechain(values) {
+        const ptr0 = passArrayF32ToWasm0(values, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.engine_set_sidechain(this.__wbg_ptr, ptr0, len0);
+        return ret !== 0;
+    }
+    /**
      * @param {number} index
      * @param {boolean} solo
      */
@@ -1028,6 +1043,24 @@ export class Engine {
         var len0 = WASM_VECTOR_LEN;
         const ret = wasm.engine_take_events_into(this.__wbg_ptr, ptr0, len0, out);
         return ret >>> 0;
+    }
+    /**
+     * The loudest kick the sidechain heard since the last call, in dBFS after the fader
+     * and the key filter (-160 for silence), or NaN if it did not run (bypassed).
+     * @returns {number}
+     */
+    take_sidechain_key() {
+        const ret = wasm.engine_take_sidechain_key(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * The deepest gain reduction the kick sidechain gave its targets since the last
+     * call, in dB (0 or negative, Mix included), or NaN if it did not run (bypassed).
+     * @returns {number}
+     */
+    take_sidechain_reduction() {
+        const ret = wasm.engine_take_sidechain_reduction(this.__wbg_ptr);
+        return ret;
     }
     /**
      * @returns {number}
