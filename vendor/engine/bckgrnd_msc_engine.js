@@ -132,6 +132,20 @@ export class Engine {
         return ret;
     }
     /**
+     * Where sweeps have moved the base since the last call: `[scene vector index, value]`
+     * per slot, as many as fit in `out`. Returns how many. Read for the host's knobs and
+     * faders; a sweep taken over by hand is in it once more, with the hand's value.
+     * Allocates nothing.
+     * @param {Float32Array} out
+     * @returns {number}
+     */
+    arrangement_sweeps_into(out) {
+        var ptr0 = passArrayF32ToWasm0(out, wasm.__wbindgen_malloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ret = wasm.engine_arrangement_sweeps_into(this.__wbg_ptr, ptr0, len0, out);
+        return ret >>> 0;
+    }
+    /**
      * Capture the last ~1.35 s of output and play it backwards with a rising rate.
      *
      * This replaces the original's `ScriptProcessorNode` tap. If nothing worth

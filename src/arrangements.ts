@@ -1,6 +1,6 @@
 /**
  * The arrangement tools (Night 15B, docs/Arrangement-Tools.md): create, validate,
- * inspect, edit and render a working arrangement (`bckgrnd-msc/arrangement` v1, app
+ * inspect, edit and render a working arrangement (`bckgrnd-msc/arrangement` v1 or v2, app
  * ADR-028) with the app's own code. Reading is `openArrangementText` (the app's Open),
  * conflicts are `validateArrangement`, edits are `ArrangementEditor`, compiling and
  * rendering are `compileForRender` / `renderArrangement`, all from the vendored shared
@@ -21,7 +21,7 @@ import { z } from 'zod';
 import {
   ArrangementEditor, compileForRender, describeArrangementEvent, estimateArrangement, exportArrangement, openArrangementText, placeLabel,
   projectFromTrack, sceneChanges, snapshotOf, stepsToSeconds, validateArrangement,
-  ARRANGEMENT_MAX_SECONDS, ARRANGEMENT_TAIL_SECONDS, MAX_BARS, SCENE_SLOTS, STEPS_PER_BAR,
+  ARRANGEMENT_MAX_SECONDS, ARRANGEMENT_TAIL_SECONDS, MAX_BARS, SCENE_SLOTS, STEPS_PER_BAR, SWEEP_TARGETS,
   type Arrangement, type ArrangementConflict, type ArrangementEditResult, type ArrangementRenderInput, type ArrangementRenderResult,
   type ArrangementRenderSettings, type InsertProps, type SceneSlot, type Snapshot, type TrackArrangement, type UpdateProps,
 } from '../vendor/shared/runtime.js';
@@ -109,7 +109,7 @@ type Position = z.infer<typeof positionSchema>;
 const stepOf = (p: Position) => ('step' in p ? p.step : (p.bar - 1) * STEPS_PER_BAR + (p.beat - 1) * 4 + (p.sixteenth - 1));
 
 const arrangementInput = {
-  arrangement: z.record(z.string(), z.unknown()).optional().describe('The arrangement document (bckgrnd-msc/arrangement v1), inline'),
+  arrangement: z.record(z.string(), z.unknown()).optional().describe('The arrangement document (bckgrnd-msc/arrangement v1 or v2), inline'),
   arrangement_path: z.string().optional().describe('Or: an absolute path to an arrangement .json (or a performance take v2, converted as the app converts it)'),
 };
 const sessionInput = {
@@ -220,9 +220,13 @@ export async function renderArrangementFile(s: Session, a: Arrangement, settings
 
 // ---- Editing -------------------------------------------------------------------------------
 
+const sweepTargetSchema = z.enum(SWEEP_TARGETS.map((t) => t.id) as [string, ...string[]]);
+/** "fx.filter 0-1, …", with the 16 stem targets said once. */
+const SWEEP_RANGES = `${SWEEP_TARGETS.filter((t) => t.id.startsWith('fx.')).map((t) => `${t.id} ${t.min}-${t.max}`).join(', ')}, and each stem's .volume and .send 0-1`;
+
 const insertOp = z.object({
   op: z.literal('insert'),
-  kind: z.enum(['scene', 'fill', 'rise', 'repeat']),
+  kind: z.enum(['scene', 'fill', 'rise', 'repeat', 'sweep']),
   at: positionSchema,
   slot: slot.optional().describe('scene / rise: the slot. Default: the next slot after the one sounding there'),
   crash: z.boolean().optional().describe('scene / rise / Fill into: a crash on the change'),
@@ -233,12 +237,17 @@ const insertOp = z.object({
   with_fill: z.boolean().optional().describe("rise: its fill plays the Rise's last bar"),
   division: z.union([z.literal(4), z.literal(8), z.literal(16)]).optional().describe('repeat: 1/4, 1/8 or 1/16. Default 8'),
   repeat_steps: z.number().int().min(1).optional().describe('repeat: steps held. Default 4 (one beat)'),
+  target: sweepTargetSchema.optional().describe(`sweep: the control it moves. Default fx.filter. Ranges: ${SWEEP_RANGES}`),
+  to: z.number().optional().describe("sweep: the value it ends on, in the target's own units. Default: somewhere you'd hear"),
+  from: z.number().optional().describe('sweep: the value it starts from. Default: wherever the control is'),
+  sweep_steps: z.number().int().min(1).optional().describe('sweep: steps it takes (16 is a bar). Default 64, or what is left'),
 }).strict();
 const updateProps = z.object({
   at: positionSchema.optional(), slot: slot.optional(), crash: z.boolean().optional(), style: z.string().nullable().optional(),
   fill_length: z.enum(['bar', 'beat']).optional(), repeat_steps: z.number().int().min(1).optional(), into: slot.nullable().optional(),
   bars: z.union([z.literal(2), z.literal(4), z.literal(8)]).optional(), with_fill: z.boolean().optional(),
   division: z.union([z.literal(4), z.literal(8), z.literal(16)]).optional(),
+  target: sweepTargetSchema.optional(), to: z.number().optional(), from: z.number().nullable().optional(), sweep_steps: z.number().int().min(1).optional(),
 }).strict();
 const operationSchema = z.discriminatedUnion('op', [
   insertOp,
@@ -259,6 +268,7 @@ function apply(ed: ArrangementEditor, op: Operation): ArrangementEditResult {
       if (op.kind === 'scene') return ed.insert('scene', at, defined({ slot: op.slot, crash: op.crash }) as InsertProps['scene']);
       if (op.kind === 'fill') return ed.insert('fill', at, defined({ style: op.style, length: op.fill_length, into: op.into, crash: op.crash }) as InsertProps['fill']);
       if (op.kind === 'rise') return ed.insert('rise', at, defined({ slot: op.slot, bars: op.bars, withFill: op.with_fill, crash: op.crash }) as InsertProps['rise']);
+      if (op.kind === 'sweep') return ed.insert('sweep', at, defined({ target: op.target, to: op.to, from: op.from, length: op.sweep_steps }) as InsertProps['sweep']);
       return ed.insert('repeat', at, defined({ division: op.division, length: op.repeat_steps }) as InsertProps['repeat']);
     }
     case 'move': return ed.move(op.id, stepOf(op.at));
@@ -269,7 +279,8 @@ function apply(ed: ArrangementEditor, op: Operation): ArrangementEditResult {
       const s = op.set;
       const props: UpdateProps = defined({
         at: s.at ? stepOf(s.at) : undefined, slot: s.slot, crash: s.crash, style: s.style,
-        length: s.fill_length ?? s.repeat_steps, into: s.into, bars: s.bars, withFill: s.with_fill, division: s.division,
+        length: s.fill_length ?? s.repeat_steps ?? s.sweep_steps, into: s.into, bars: s.bars, withFill: s.with_fill, division: s.division,
+        target: s.target, to: s.to, from: s.from,
       });
       return ed.update(op.id, props);
     }
@@ -409,7 +420,7 @@ Returns: { track, bpm, length_bars, music_seconds, events, timeline, estimate, c
 
   server.registerTool('bckgrnd_edit_arrangement', {
     title: 'Edit an arrangement',
-    description: `Apply edits to an arrangement with the app's own arrangement editor: insert (scene, fill, rise, repeat), move, remove, update, duplicate, set_length. Positions are { bar, beat, sixteenth } (1-based) or { step } (sixteenths from 0); each kind snaps to its own grid (fills on a bar line or beat 4, Rises on a bar line, repeats on their division). All or nothing: if any operation would add a conflict or is invalid, the whole edit is refused, with the editor's reason, and nothing is written. The input document is never changed; the result goes to a new file unless output_path and overwrite say otherwise.
+    description: `Apply edits to an arrangement with the app's own arrangement editor: insert (scene, fill, rise, repeat, sweep), move, remove, update, duplicate, set_length. Positions are { bar, beat, sixteenth } (1-based) or { step } (sixteenths from 0); each kind snaps to its own grid (fills on a bar line or beat 4, Rises on a bar line, repeats on their division, sweeps anywhere). A sweep moves one control (an effect, a stem's level or its echo send) in a straight line to a value; one control does one at a time, and none may sit under a Rise. A document with a sweep is version 2, which needs app 1.1. All or nothing: if any operation would add a conflict or is invalid, the whole edit is refused, with the editor's reason, and nothing is written. The input document is never changed; the result goes to a new file unless output_path and overwrite say otherwise.
 
 Returns: { path, arrangement, applied: [{ op, id? }], events, timeline, conflicts }`,
     inputSchema: {

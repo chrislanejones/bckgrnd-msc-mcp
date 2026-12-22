@@ -1,5 +1,20 @@
 # Change Summary
 
+## Unreleased: 1.1 development (Night 26, 12-22-2026; not release-ready until reviewed)
+
+Stacked on Night 25 below. Not on npm, and not part of the 1.0 candidate.
+
+- Synced with `pnpm run resync` from bckgrnd-msc `b9c6dce` (build `73445b98`, clean tree): sweeps
+  in the engine's cue player (`e22319ad…`, was `374c8b2d…`) and arrangement version 2
+  (ADR-040 in the app, draft). Project version stays 7.
+- `bckgrnd_edit_arrangement` inserts and updates `sweep` events: `target`, `to`, `from`,
+  `sweep_steps`. Every arrangement tool reads versions 1 and 2. A document is version 2 only while
+  it has a sweep.
+- `bckgrnd_create_arrangement` doesn't write sweeps, so its documents still open in app 1.0.
+- `verify-parity` now also renders the arrangements in the previous bundle: without sweeps they are
+  byte-identical to Night 25.
+- Vitest 120/120; parity 70/70 byte-identical; the packed package passes over stdio.
+
 ## Unreleased: 1.1 development (Night 25, 12-22-2026; not release-ready until reviewed)
 
 Stacked on Night 24 below. Not on npm, and not part of the 1.0 candidate.

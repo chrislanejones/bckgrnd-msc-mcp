@@ -19,6 +19,7 @@ export declare const CUE: {
     readonly fill: 2;
     readonly rise: 3;
     readonly repeat: 4;
+    readonly sweep: 5;
 };
 /** The request ids and gesture tokens the player uses start here (`arrange::ID_BASE`). */
 export declare const ARRANGEMENT_ID_BASE = 2684354560;
@@ -26,6 +27,8 @@ export declare const ARRANGEMENT_ID_BASE = 2684354560;
 export declare const ARRANGEMENT_EVENT: {
     readonly started: 70;
     readonly ended: 71;
+    readonly sweepStarted: 72;
+    readonly sweepEnded: 73;
 };
 /** `a` of `ended`: 0 played to its end, else the engine's reason. */
 export declare const ARRANGEMENT_END: Record<number, string>;

@@ -12,7 +12,7 @@ export { compileArrangement } from './arrangement-playback.js';
 export { validate as validateArrangement, ARRANGEMENT_FORMAT, ARRANGEMENT_VERSION } from './arrangement.js';
 export type { Arrangement, ArrangementEvent } from './arrangement.js';
 export { ArrangementEditor, emptyArrangement, openArrangementText, exportArrangement, validateArrangementShape, sceneChanges, describeArrangementEvent, eventName, placeLabel, spanOf, landingOf, kindGrid, snapAt, onGrid, STEPS_PER_BAR, SCENE_SLOTS, MAX_BARS, SNAPS, } from './arrangement.js';
-export type { Conflict as ArrangementConflict, Result as ArrangementEditResult, InsertProps, InsertKind, UpdateProps, Snap, SceneSlot, SceneChange, Opened as OpenedArrangement, SceneEvent, FillEvent, RiseEvent, RepeatEvent, } from './arrangement.js';
+export type { Conflict as ArrangementConflict, Result as ArrangementEditResult, InsertProps, InsertKind, UpdateProps, Snap, SceneSlot, SceneChange, Opened as OpenedArrangement, SceneEvent, FillEvent, RiseEvent, RepeatEvent, SweepEvent, } from './arrangement.js';
 export { withFillStyles } from './fills.js';
 export { stepsToSeconds } from './arrangement-playback.js';
 export { withHarmony, harmonyChange, originalHarmony, readHarmony, describe as describeHarmony, chordName, roman, withLength, withPreset, chordAt, KEY_NAMES, SCALE_IDS, LENGTHS, PRESETS, HARMONY_LANES, } from './harmony.js';
@@ -25,3 +25,5 @@ export { readSidechain, sidechainVector, sidechainOf, isDefaultSidechain, matchS
 export type { Sidechain, SidechainPreset } from './sidechain.js';
 export { checkNormalize, normalizeGainDb, LOUDNESS_TARGETS, LOUDNESS_LIMITS } from './loudness.js';
 export type { NormalizeSettings, LoudnessResult, LoudnessTarget, FileLoudness } from './loudness.js';
+export { SWEEP_TARGETS, sweepTarget, sweepText } from './sweeps.js';
+export type { SweepSpec } from './sweeps.js';

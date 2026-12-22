@@ -12,6 +12,7 @@ export const engine_arrangement_load_lanes: (a: number, b: number, c: number, d:
 export const engine_arrangement_play: (a: number) => number;
 export const engine_arrangement_playing: (a: number) => number;
 export const engine_arrangement_step: (a: number) => number;
+export const engine_arrangement_sweeps_into: (a: number, b: number, c: number, d: any) => number;
 export const engine_backspin: (a: number) => void;
 export const engine_base_into: (a: number, b: number, c: number, d: any) => number;
 export const engine_brake: (a: number) => void;

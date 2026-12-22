@@ -66,6 +66,13 @@ export class Engine {
      */
     arrangement_step(): number;
     /**
+     * Where sweeps have moved the base since the last call: `[scene vector index, value]`
+     * per slot, as many as fit in `out`. Returns how many. Read for the host's knobs and
+     * faders; a sweep taken over by hand is in it once more, with the hand's value.
+     * Allocates nothing.
+     */
+    arrangement_sweeps_into(out: Float32Array): number;
+    /**
      * Capture the last ~1.35 s of output and play it backwards with a rising rate.
      *
      * This replaces the original's `ScriptProcessorNode` tap. If nothing worth
@@ -609,6 +616,7 @@ export interface InitOutput {
     readonly engine_arrangement_play: (a: number) => number;
     readonly engine_arrangement_playing: (a: number) => number;
     readonly engine_arrangement_step: (a: number) => number;
+    readonly engine_arrangement_sweeps_into: (a: number, b: number, c: number, d: any) => number;
     readonly engine_backspin: (a: number) => void;
     readonly engine_base_into: (a: number, b: number, c: number, d: any) => number;
     readonly engine_brake: (a: number) => void;
