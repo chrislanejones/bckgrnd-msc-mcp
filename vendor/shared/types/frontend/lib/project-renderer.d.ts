@@ -22,6 +22,8 @@ export interface RenderEngine {
     free(): void;
     /** Start the noise stream where a fresh worker does (engines before Night 14 lack it). */
     reset_noise?(): void;
+    /** The mix bus compressor (Night 23). Engines before 1.1 lack it. */
+    set_dynamics?(values: Float32Array): boolean;
 }
 export declare function applyProject(engine: RenderEngine, snapshot: Snapshot, source: TrackArrangement): void;
 export declare function renderProject(EngineClass: new (rate: number) => RenderEngine, snapshot: Snapshot, source: TrackArrangement, settings: RenderSettings, signal?: AbortSignal, progress?: (percent: number) => void): Promise<{
