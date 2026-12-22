@@ -1,5 +1,22 @@
 # Change Summary
 
+## Unreleased: 1.1 development (Night 25, 12-22-2026; not release-ready until reviewed)
+
+Stacked on Night 24 below. Not on npm, and not part of the 1.0 candidate.
+
+- Synced with `pnpm run resync` from bckgrnd-msc `e26e1fb` (build `0776214c`, clean tree): the
+  loudness meter in the engine (`374c8b2d…`, was `0305369a…`), `contracts/loudness.json`, and
+  normalization in the shared renderers. Project version stays 7.
+- `bckgrnd_render_project` and `bckgrnd_render_arrangement` return `loudness`, and take
+  `normalize_lufs` and `normalize_true_peak_dbtp`: one constant gain, the app's own export rule
+  (ADR-039 in the app, draft). As mixed, the bytes are unchanged.
+- Audit of the existing loudness: measuring is sound. `final_lufs` mastering can leave linear
+  mode by itself when the peak ceiling is in the way. Results now say so in `mastering_mode`
+  (narration mix, previews, video). The processing is unchanged.
+- [Levels](Levels.md) explains both, and why a short clip reads below its voice target.
+- Vitest 117/117; parity 68/68 byte-identical (app and MCP, normalized exports included, and the
+  Night 24 bundle for the 40 stock renders); the packed package passes over stdio.
+
 ## Unreleased: 1.1 development (Night 24, 12-22-2026; not release-ready until reviewed)
 
 Stacked on Night 23 below; pairs with bckgrnd-msc `claude/amazing-meitner-sh85o0`. Not on

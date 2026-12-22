@@ -100,3 +100,22 @@ WAV, MP3 or AAC/MP4. Bounded corrections account for encoding changes.
 the requested limits; always inspect the returned measurements. Extremely short
 or unusual material may miss the loudness target, which is reported explicitly.
 Targets are user-selected and are not certification for a streaming platform.
+
+`mastering_mode` says how ffmpeg got there. `linear` is one gain over the whole mix, so its
+dynamics are unchanged. When that gain would pass the peak ceiling, ffmpeg switches to
+`dynamic` by itself: the gain moves over time and a limiter runs. A small push barely shows;
+a big one flattens the mix (Warehouse asked for -9 LUFS went from an 8.3 LU range to 3.8).
+For `linear`, ask for a lower `final_lufs`.
+
+A short clip can finish below `loudness_lufs` with the voice exactly on it: the quiet music
+in the lead-in and tail lowers the whole file's reading. An 8-second line aimed at -16 reads
+-17.4 with the default 2 s and 3 s around it, and -16.1 without them.
+
+## Loudness of project and arrangement renders
+
+`bckgrnd_render_project` and `bckgrnd_render_arrangement` return `loudness`, measured by the
+app's own engine. `normalize_lufs` (-30 to -9) brings the WAV to a target with the app's
+export rule: one constant gain, held under `normalize_true_peak_dbtp` (-9 to -0.5, default -1),
+never a limiter. `loudness.reached` is false and `loudness.note` says why when the ceiling
+stops it. Most tracks reach -16 and stop short of -14. No ffmpeg is needed, and the file is
+the app's own export byte for byte.

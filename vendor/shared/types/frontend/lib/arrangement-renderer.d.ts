@@ -31,6 +31,7 @@ import { type CompiledArrangement, type PlaybackContext, type PlaybackStart } fr
 import type { Project } from './contract.js';
 import { type RenderEngine } from './project-renderer.js';
 import { type Snapshot } from './snapshot.js';
+import { type LoudnessResult, type NormalizeSettings } from './loudness.js';
 import type { Fill, TrackArrangement } from './types.js';
 /** The effect tail kept after the music with "Include effect tail", in seconds. */
 export declare const ARRANGEMENT_TAIL_SECONDS = 2;
@@ -49,6 +50,8 @@ export declare const ARRANGEMENT_RENDERER_VERSION = "arrangement-renderer-1";
 export type ArrangementRenderSettings = {
     sampleRate: ArrangementRate;
     tail: boolean;
+    /** Bring the file to a loudness with one constant gain (Night 25). Absent or null: as mixed. */
+    normalize?: NormalizeSettings | null;
 };
 export declare const DEFAULT_ARRANGEMENT_RENDER: ArrangementRenderSettings;
 /** The engine calls the render makes beyond the mix export's. */
@@ -140,6 +143,8 @@ export type ArrangementRenderResult = {
     peak: number;
     rms: number;
     notes: string[];
+    /** What the written file measures; null on an engine with no meter. */
+    loudness: LoudnessResult | null;
 };
 /** Compile `input.arrangement` for an offline render, or say why it can't be. */
 export declare function compileForRender(input: ArrangementRenderInput): {

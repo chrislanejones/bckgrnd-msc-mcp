@@ -30,6 +30,7 @@ import { toolJob, type JobOptions } from './jobs.js';
 import { findTrack, unknownTrackMessage } from './library.js';
 import { atomicOutput, defaultOutDir, outputProblem } from './paths.js';
 import { loadProject, verifyProjectBundle } from './projects.js';
+import { loudnessOutput, normalizeOf, normalizeShape } from './settings.js';
 
 const vendor = new URL('../vendor/', import.meta.url);
 const MAX_DOCUMENT_BYTES = 16 * 1024 * 1024;
@@ -211,6 +212,7 @@ export async function renderArrangementFile(s: Session, a: Arrangement, settings
     seconds: meta.seconds, music_seconds: meta.musicFrames / meta.sampleRate, nominal_music_seconds: estimate.musicSeconds,
     bytes: meta.bytes, length_bars: meta.lengthBars, bpm: meta.bpm, format: meta.format,
     peak: meta.peak, peak_dbfs: meta.peak > 0 ? Math.round(20 * Math.log10(meta.peak) * 100) / 100 : -Infinity, rms: meta.rms,
+    loudness: loudnessOutput(meta.loudness),
     renderer: meta.renderer, slots_from: s.slotsFrom, notes: meta.notes, render_ms: Math.round(performance.now() - started),
     ...s.identity,
   };
@@ -437,11 +439,12 @@ Returns: { path, arrangement, applied: [{ op, id? }], events, timeline, conflict
 
 Scenes play as the session's slots have them: the saved project's (project_path) or the track's factory scenes (default). Returns which in slots_from.
 
-Returns: { path, sha256, frames, music_frames, tail_frames, sample_rate, seconds, music_seconds, bpm, length_bars, peak, peak_dbfs, rms, slots_from, notes, render_ms, app_commit, build_id }`,
+Returns: { path, sha256, frames, music_frames, tail_frames, sample_rate, seconds, music_seconds, bpm, length_bars, peak, peak_dbfs, rms, loudness, slots_from, notes, render_ms, app_commit, build_id }. loudness is { integrated_lufs, true_peak_dbtp } of the file, and with normalize_lufs also { target_lufs, ceiling_dbtp, gain_db, before_lufs, before_true_peak_dbtp, reached, note }`,
     inputSchema: {
       ...arrangementInput, ...sessionInput,
       sample_rate: z.union([z.literal(44100), z.literal(48000)]).default(48000),
       tail: z.boolean().default(true).describe(`Keep ${ARRANGEMENT_TAIL_SECONDS} s of effect tail after the music`),
+      ...normalizeShape,
       output_path: z.string().optional().describe('Absolute path ending in .wav. Default: a new file'),
       overwrite: z.boolean().default(false),
     },
@@ -453,7 +456,7 @@ Returns: { path, sha256, frames, music_frames, tail_frames, sample_rate, seconds
       const s = await resolveSession(args, a.track);
       const out = args.output_path ?? join(defaultOutDir(), `${a.track}-arrangement-${a.lengthBars}bars-${args.sample_rate}-${randomUUID().slice(0, 8)}.wav`);
       const job = toolJob(extra);
-      const result = await renderArrangementFile(s, a, { sampleRate: args.sample_rate, tail: args.tail }, out, args.overwrite, job);
+      const result = await renderArrangementFile(s, a, { sampleRate: args.sample_rate, tail: args.tail, normalize: normalizeOf(args) }, out, args.overwrite, job);
       await job.onProgress?.(100, 'Render complete');
       return ok(`Rendered ${a.track}: ${a.lengthBars} bars, ${result.seconds.toFixed(3)} s at ${result.sample_rate} Hz (music ${result.music_seconds.toFixed(3)} s${args.tail ? ` + ${ARRANGEMENT_TAIL_SECONDS} s tail` : ''}), peak ${result.peak_dbfs} dBFS, in ${result.render_ms} ms. Scenes from ${result.slots_from}.\n${result.path}`,
         { ...result, peak_dbfs: Number.isFinite(result.peak_dbfs) ? result.peak_dbfs : -120 });
