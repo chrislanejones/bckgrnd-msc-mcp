@@ -36,6 +36,8 @@ const CAPABILITIES = {
   fill_style_rendering: (t: Tool[]) => hasArgument(t, ['fill_style', 'fill_styles']),
   // Night 15B: on with the arrangement tools (src/arrangements.ts), as for every flag.
   arrangement_rendering: (t: Tool[]) => hasTool(t, 'bckgrnd_render_arrangement'),
+  // Night 27: separate, synchronized stem files.
+  stem_rendering: (t: Tool[]) => hasTool(t, 'bckgrnd_render_stems'),
   arrangement_editing: (t: Tool[]) => hasTool(t, 'bckgrnd_create_arrangement') || hasTool(t, 'bckgrnd_edit_arrangement'),
 } as const;
 export type CapabilityName = keyof typeof CAPABILITIES;

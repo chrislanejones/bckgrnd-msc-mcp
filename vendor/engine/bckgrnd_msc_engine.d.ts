@@ -534,6 +534,12 @@ export class Engine {
     set_sidechain(values: Float32Array): boolean;
     set_solo_index(index: number, solo: boolean): void;
     /**
+     * Keep the stems of everything rendered from here on (`stems.rs`), or stop. For an
+     * offline render, before Play on a fresh engine: refused (false) while playing, since
+     * the echo and room already sounding belong to no one stem. Allocates.
+     */
+    set_stem_export(on: boolean): boolean;
+    /**
      * Hardware-style balance, 0..1: 0.5 (center) leaves both channels at unity,
      * lower fades the right channel, higher fades the left, and each end silences
      * the opposite side. The continuous form of [`Engine::set_stereo_mode`].
@@ -552,6 +558,12 @@ export class Engine {
      * Stereo width: 0 mono, 1 as mixed (the default), up to 1.5 wider.
      */
     set_width(width: number): void;
+    /**
+     * The stems of the last [`Engine::process`] call (up to 512 frames), interleaved:
+     * per frame, per lane in `contracts/stems.json` order, left and right. Returns the
+     * frames written, 0 when no stem export is on.
+     */
+    stems_into(out: Float32Array): number;
     stop(): void;
     /**
      * The deepest gain reduction the mix bus compressor applied since the last call,
@@ -689,11 +701,13 @@ export interface InitOutput {
     readonly engine_set_send_index: (a: number, b: number, c: number) => void;
     readonly engine_set_sidechain: (a: number, b: number, c: number) => number;
     readonly engine_set_solo_index: (a: number, b: number, c: number) => void;
+    readonly engine_set_stem_export: (a: number, b: number) => number;
     readonly engine_set_stereo_balance: (a: number, b: number) => void;
     readonly engine_set_stereo_mode: (a: number, b: number) => void;
     readonly engine_set_swing: (a: number, b: number) => void;
     readonly engine_set_volume_index: (a: number, b: number, c: number) => void;
     readonly engine_set_width: (a: number, b: number) => void;
+    readonly engine_stems_into: (a: number, b: number, c: number, d: any) => number;
     readonly engine_stop: (a: number) => void;
     readonly engine_take_dynamics_reduction: (a: number) => number;
     readonly engine_take_events_into: (a: number, b: number, c: number, d: any) => number;

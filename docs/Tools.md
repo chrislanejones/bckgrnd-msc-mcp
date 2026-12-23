@@ -1,6 +1,6 @@
 # Tools
 
-Fifteen local tools. The hosted server exposes five of them (list, render, mix, preview
+Sixteen local tools. The hosted server exposes five of them (list, render, mix, preview
 and beat map) with upload/audio schemas instead of paths; see [Vercel hosting](Vercel.md).
 
 | Tool | Local | Hosted | Since |
@@ -20,6 +20,7 @@ and beat map) with upload/audio schemas instead of paths; see [Vercel hosting](V
 | `bckgrnd_inspect_arrangement` | yes | no | 1.0.0 |
 | `bckgrnd_edit_arrangement` | yes | no | 1.0.0 |
 | `bckgrnd_render_arrangement` | yes | no | 1.0.0 |
+| `bckgrnd_render_stems` | yes | no | 1.1.0 (in development) |
 
 All paths are absolute. The server is started from a folder nobody
 picked, so a relative path would land somewhere surprising, and it refuses them
@@ -162,7 +163,7 @@ server actually registers.
 | `app_commit`, `build_id`, `bundle_dirty` | `SOURCE.json` | `8def751…`, `34f3249c…`, false |
 | `track_count`, `sections` | `library/index.json` | 20; EDM 6, Hip-hop 2, Lofi 6, Breaks 6 |
 | `stem_count`, `stems` | `contracts/parameters.json` | 8 |
-| `tools` | the registered tools | the fifteen above |
+| `tools` | the registered tools | the sixteen above |
 
 `capabilities` is a flag per feature. A flag is true only when a registered tool
 or argument provides it, so a future release that adds the argument turns it on
@@ -178,6 +179,7 @@ without anyone editing a list.
 | `scheduled_scene_launches` | false | a `scene_launches` argument |
 | `fill_style_rendering` | false | a `fill_style` argument |
 | `arrangement_rendering` | **true** | `bckgrnd_render_arrangement` |
+| `stem_rendering` | **true** from 1.1.0 | `bckgrnd_render_stems` |
 | `arrangement_editing` | **true** | `bckgrnd_create_arrangement` or `bckgrnd_edit_arrangement` |
 
 `engine_features` lists what the engine and contracts contain: the 17 mix and
@@ -369,4 +371,28 @@ Returns `{ path, arrangement, applied: [{ op, id? }], events, timeline, conflict
 
 Returns `{ path, sha256, frames, music_frames, tail_frames, sample_rate, seconds, music_seconds, nominal_music_seconds, bytes, length_bars, bpm, format, peak, peak_dbfs, rms, loudness, renderer, slots_from, notes, render_ms, app_commit, build_id, warnings }`.
 Reports progress; cancellation publishes nothing.
+
+## `bckgrnd_render_stems`
+
+New in 1.1 development. A saved project or an arrangement as separate files, one 24-bit stereo WAV
+per stem, for another music program. It uses the app's own stem export.
+
+| Argument | Type | Default | What it does |
+|---|---|---|---|
+| `project_path` | string | | Alone: that project's mix |
+| `arrangement` or `arrangement_path` | object, string | | An arrangement instead. `track` or `project_path` then choose its scenes |
+| `seconds`, `start_seconds`, `fade_in_seconds`, `fade_out_seconds`, `tail_seconds` | number | 64 beats, 0, 0, 0.02, 0 | Project mix only |
+| `tail` | boolean | true | Arrangement only: 2 s of effect tail |
+| `sample_rate` | 44100 or 48000 | 48000 | Every file's rate |
+| `normalize_lufs`, `normalize_true_peak_dbtp` | number | off, -1 | Measured on the mix; every stem gets the same one gain |
+| `output_dir` | string | new folder | A folder that doesn't exist yet. It is made whole or not at all, and never replaces one |
+
+- Every file starts on the same sample and has the same length. Together they are the mix, with its
+  echo, room and master processing.
+- `9 Transitions.wav` holds rises and crashes, which belong to no stem.
+- A stem that is silent throughout gets no file and is listed in `silent`.
+- `trim_db` is how far all of them were turned down so that none clips: 0 when none would.
+- Up to ten minutes of music.
+
+Returns `{ output_dir, stems: [{ id, name, path, bytes, sha256, peak_dbfs }], silent, frames, sample_rate, seconds, format, trim_db, loudness, renderer, notes, render_ms, app_commit, build_id }`.
 

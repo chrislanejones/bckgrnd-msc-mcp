@@ -60,12 +60,12 @@ describe('bckgrnd_check_setup capabilities', () => {
   it('lists exactly the tools the server registers', async () => {
     const { tools } = await client.listTools();
     expect([...setup.tools].sort()).toEqual(tools.map((t) => t.name).sort());
-    expect(setup.tools).toHaveLength(15);
+    expect(setup.tools).toHaveLength(16);
   });
 
   it('reports only what a registered tool provides', () => {
     expect(setup.capabilities).toEqual({
-      project_rendering: true, project_editing: false, beat_mapping: true, timeline_rendering: false,
+      project_rendering: true, stem_rendering: true, project_editing: false, beat_mapping: true, timeline_rendering: false,
       individual_stem_volume: false, scheduled_scene_launches: false, fill_style_rendering: false,
       arrangement_rendering: true, arrangement_editing: true,
     });
@@ -98,7 +98,7 @@ describe('capabilitiesOf', () => {
     const later = capabilitiesOf([
       tool('bckgrnd_render_project', 'stem_volumes', 'scene_launches', 'fill_style'),
       tool('bckgrnd_edit_project'), tool('bckgrnd_beat_map'), tool('bckgrnd_render_timeline'),
-      tool('bckgrnd_render_arrangement'), tool('bckgrnd_edit_arrangement'),
+      tool('bckgrnd_render_arrangement'), tool('bckgrnd_edit_arrangement'), tool('bckgrnd_render_stems'),
     ]);
     expect(Object.values(later).every((v) => v === true)).toBe(true);
   });

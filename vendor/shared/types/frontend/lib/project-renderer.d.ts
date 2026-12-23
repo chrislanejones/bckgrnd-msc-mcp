@@ -1,5 +1,6 @@
 import { type Snapshot } from './snapshot.js';
 import { type Meter, type NormalizeSettings } from './loudness.js';
+import { StemWriter, type StemEngine } from './stem-writer.js';
 import type { TrackArrangement } from './types.js';
 export type RenderSettings = {
     startSeconds: number;
@@ -12,7 +13,7 @@ export type RenderSettings = {
     normalize?: NormalizeSettings | null;
 };
 export declare const DEFAULT_RENDER: RenderSettings;
-export interface RenderEngine {
+export interface RenderEngine extends StemEngine {
     load_track_wasm(json: string): boolean;
     set_bpm(value: number): void;
     set_swing(value: number): void;
@@ -39,10 +40,26 @@ export declare function renderProject(EngineClass: new (rate: number) => RenderE
     seconds: number;
     format: string;
     renderer: string;
-    sampleRate: number;
     wav: Uint8Array<ArrayBuffer>;
+    sampleRate: number;
     projectId: string;
     frames: number;
+    peak: number;
+    rms: number;
+    warnings: string[];
+}>;
+/** One render of the range, times `level`. Without `write` it is only measured. With `stems`
+ * (stem-renderer.ts), the engine's lanes go there, frame for frame as the mix. */
+export declare function renderPass(EngineClass: new (rate: number) => RenderEngine, snapshot: Snapshot, source: TrackArrangement, settings: Omit<RenderSettings, 'normalize'>, level: number, write: boolean, signal?: AbortSignal, progress?: (percent: number) => void, stems?: StemWriter): Promise<{
+    measured: import("./loudness").FileLoudness | null;
+    wav: Uint8Array<ArrayBuffer>;
+    projectId: string;
+    revision: number;
+    renderer: string;
+    frames: number;
+    sampleRate: number;
+    seconds: number;
+    format: string;
     peak: number;
     rms: number;
     warnings: string[];

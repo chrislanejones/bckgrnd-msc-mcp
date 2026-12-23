@@ -1584,6 +1584,111 @@ async function withLoudness(normalize, progress, pass) {
   return { result, loudness: { ...after, normalize: { ...n, gainDb, before, reached, note } } };
 }
 
+// contracts/stems.json
+var stems_default = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  $comment: "Synchronized stem export (version 1.1, ADR-041, docs/NIGHT27_SPEC.md). The stems of one render, made by engine-core/src/stems.rs in the same pass as the mix and written by frontend/lib/stem-renderer.ts, for the app and the MCP. A choice made for one export: it is not project data. Read by frontend/lib/stem-renderer.ts, engine-core/tests/stems.rs and the MCP.",
+  contract: "bckgrnd-msc/stems",
+  version: 1,
+  scope: "export",
+  lanes: [
+    { id: "kick", name: "Kick" },
+    { id: "clap", name: "Clap" },
+    { id: "hats", name: "Hats" },
+    { id: "bass", name: "Bass" },
+    { id: "stab", name: "Stab" },
+    { id: "lead", name: "Lead" },
+    { id: "pad", name: "Pad" },
+    { id: "arp", name: "Arp" },
+    { id: "transitions", name: "Transitions" }
+  ],
+  transitions: "Rises, crashes and the other transition sounds, which have no stem of their own.",
+  sumRule: "The stems added together are the mix: every stem carries its own echo and room, and the gains the mix's compressors, saturator, master level and limiter used on each sample. Started together, they need no alignment.",
+  synchronized: "Every file starts on the render's first sample and has the same number of frames, whatever plays in it.",
+  silentRule: "A stem that is silent for the whole render (cut, or with nothing to play) gets no file, and is named in the result.",
+  loudnessRule: "Normalizing measures the mix and gives every stem the same one gain, so they still add up to the normalized mix.",
+  format: { container: "wav", bitDepth: 24, channels: 2, sampleRates: [44100, 48e3] },
+  clipRule: "The mix's limiter holds the sum, not each stem: a stem can peak past full scale while the mix doesn't. The set is then turned down together by one gain, and the result says by how much.",
+  maxSeconds: 600
+};
+
+// frontend/lib/stem-writer.ts
+var STEM_LANES = stems_default.lanes;
+var STEM_FORMAT = stems_default.format;
+var STEM_MAX_SECONDS = stems_default.maxSeconds;
+var STEM_BYTES_PER_FRAME = STEM_FORMAT.bitDepth / 8 * STEM_FORMAT.channels;
+var LANES2 = STEM_LANES.length;
+var WIDTH = LANES2 * 2;
+var STEM_CHUNK_FRAMES = 32768;
+var FULL_SCALE = 8388607;
+var StemWriter = class {
+  /** `capacity`: the most frames the renderer holds back at once. */
+  constructor(chunk, capacity) {
+    this.chunk = chunk;
+    this.capacity = capacity;
+    this.pending = new Float32Array(capacity * WIDTH);
+    this.out = STEM_LANES.map(() => new Uint8Array(STEM_CHUNK_FRAMES * STEM_BYTES_PER_FRAME));
+  }
+  /** Each lane's loudest sample, before clipping: 1 is full scale. */
+  peaks = new Float64Array(LANES2);
+  frames = 0;
+  block = new Float32Array(128 * WIDTH);
+  /** Interleaved lanes not yet written; `capacity` frames. */
+  pending;
+  held = 0;
+  out;
+  filled = 0;
+  /** Switch the engine's lanes on: after its setup, before Play. */
+  static start(engine) {
+    if (!engine.set_stem_export || !engine.stems_into) throw new Error("This engine can\u2019t split a render into stems; that needs version 1.1.");
+    if (!engine.set_stem_export(true)) throw new Error("The engine refused to export stems.");
+  }
+  /** Keep `count` frames of the block just rendered, from frame `from`. */
+  take(engine, from, count) {
+    if (count <= 0) return;
+    if (engine.stems_into(this.block) < from + count) throw new Error("The engine returned fewer stem frames than it rendered.");
+    if (this.held + count > this.capacity) throw new Error("Stem buffer overrun. Export discarded.");
+    this.pending.set(this.block.subarray(from * WIDTH, (from + count) * WIDTH), this.held * WIDTH);
+    this.held += count;
+  }
+  /** Write the oldest `count` frames held, each times `gain(i)`. */
+  emit(count, gain) {
+    for (let i = 0; i < count; i++) {
+      const g = gain(i);
+      const at = this.filled * STEM_BYTES_PER_FRAME;
+      for (let lane = 0; lane < LANES2; lane++) {
+        const out = this.out[lane];
+        for (let ch = 0; ch < 2; ch++) {
+          const value = this.pending[i * WIDTH + lane * 2 + ch] * g;
+          if (!Number.isFinite(value)) throw new Error("Engine produced a non-finite sample. Export discarded.");
+          const a = Math.abs(value);
+          if (a > this.peaks[lane]) this.peaks[lane] = a;
+          const pcm = Math.round(Math.max(-1, Math.min(1, value)) * FULL_SCALE);
+          const o = at + ch * 3;
+          out[o] = pcm;
+          out[o + 1] = pcm >> 8;
+          out[o + 2] = pcm >> 16;
+        }
+      }
+      this.filled++;
+      if (this.filled === STEM_CHUNK_FRAMES) this.flush();
+    }
+    this.pending.copyWithin(0, count * WIDTH, this.held * WIDTH);
+    this.held -= count;
+    this.frames += count;
+  }
+  /** Hand out what is left. Once, after the last frame. */
+  finish() {
+    if (this.held) throw new Error("Stem frames were left unwritten. Export discarded.");
+    this.flush();
+  }
+  flush() {
+    if (!this.filled) return;
+    for (let lane = 0; lane < LANES2; lane++) this.chunk(lane, this.out[lane].slice(0, this.filled * STEM_BYTES_PER_FRAME));
+    this.filled = 0;
+  }
+};
+
 // frontend/lib/project-renderer.ts
 var DEFAULT_RENDER = { startSeconds: 0, seconds: 30, fadeInSeconds: 0, fadeOutSeconds: 0.02, tailSeconds: 0, sampleRate: 48e3 };
 function applyProject(engine, snapshot, source) {
@@ -1615,7 +1720,7 @@ async function renderProject(EngineClass, snapshot, source, settings, signal, pr
   );
   return { ...result, loudness };
 }
-async function renderPass(EngineClass, snapshot, source, settings, level2, write, signal, progress) {
+async function renderPass(EngineClass, snapshot, source, settings, level2, write, signal, progress, stems) {
   const s = { ...settings };
   for (const [key, value] of Object.entries(s)) if (!Number.isFinite(value) || value < 0) throw new Error(`Invalid export setting: ${key}.`);
   if (![44100, 48e3].includes(s.sampleRate) || s.seconds <= 0 || s.seconds > 600 || s.startSeconds > 600 || s.tailSeconds > 30 || s.fadeInSeconds + s.fadeOutSeconds > s.seconds) throw new Error("Unsupported export range, sample rate, fade or tail. Maximum range is ten minutes.");
@@ -1648,8 +1753,10 @@ async function renderPass(EngineClass, snapshot, source, settings, level2, write
   try {
     applyProject(engine, structuredClone(snapshot), source);
     engine.reset_noise?.();
+    if (stems) StemWriter.start(engine);
     engine.play();
     const left = new Float32Array(128), right = new Float32Array(128);
+    const gains = new Float64Array(128);
     let yieldAt = 0;
     for (let at = 0; at < skip + frames; ) {
       if (at === skip + musicFrames) engine.end_score();
@@ -1673,7 +1780,12 @@ async function renderPass(EngineClass, snapshot, source, settings, level2, write
           if (write) view.setInt16(44 + n * 4 + ch * 2, pcm, true);
           (ch ? heardR : heardL)[heard] = pcm / 32768;
         }
+        gains[heard] = gain;
         heard++;
+      }
+      if (stems && heard) {
+        stems.take(engine, count - heard, heard);
+        stems.emit(heard, (i) => gains[i]);
       }
       if (meter && heard) meter.process(heardL.subarray(0, heard), heardR.subarray(0, heard));
       at += count;
@@ -2494,7 +2606,7 @@ var BALANCE = linear(0, 1, {
   },
   quantize: (v) => Math.abs(v - 0.5) < 0.01 ? 0.5 : v
 });
-var WIDTH = linear(0, param("fx.width").max, {
+var WIDTH2 = linear(0, param("fx.width").max, {
   center: 1,
   format: (v) => v <= 5e-3 ? { text: "Mono" } : { text: String(Math.round(v * 100)), unit: "%" },
   speak: (v) => v <= 5e-3 ? "mono" : `${Math.round(v * 100)} percent width`,
@@ -2580,7 +2692,7 @@ var FX = {
   "fx.echoReturn": { mapping: RETURN, to: 0.6, label: "Echo return" },
   "fx.reverbMix": { mapping: ROOM, to: 0.35, label: "Room" },
   "fx.reverbDecay": { mapping: DECAY, to: 1.5, label: "Room decay" },
-  "fx.width": { mapping: WIDTH, to: 0, label: "Width" },
+  "fx.width": { mapping: WIDTH2, to: 0, label: "Width" },
   "fx.stereo": { mapping: BALANCE, to: 0, label: "Balance" }
 };
 var FX_AT = STEMS.length * 4;
@@ -3458,7 +3570,7 @@ function playbackStart(a, live, notes) {
     if (typeof v === "number" && Number.isFinite(v)) mix.params[id] = v;
     else missing += 1;
   }
-  for (const id of Object.keys(params)) if (!(id in mix.params)) unknown += 1;
+  for (const id of Object.keys(params)) if (!(id in mix.params) && !PARAMETERS.some((p) => p.id === id)) unknown += 1;
   const stems = init.mix?.stems ?? {};
   for (const [id, settings] of Object.entries(mix.stems)) {
     const from = stems[id];
@@ -3632,11 +3744,12 @@ function formatDuration(seconds) {
   const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60;
   return h ? `${h}:${p2(m)}:${p2(r)}` : `${m}:${p2(r)}`;
 }
-function wavHeader(frames, sampleRate) {
+function wavHeader(frames, sampleRate, bits = 16) {
   const out = new Uint8Array(WAV_HEADER_BYTES);
   const view = new DataView(out.buffer);
   const text = (offset, value) => [...value].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
-  const data = frames * BYTES_PER_FRAME;
+  const frame = bits / 4;
+  const data = frames * frame;
   text(0, "RIFF");
   view.setUint32(4, 36 + data, true);
   text(8, "WAVE");
@@ -3645,9 +3758,9 @@ function wavHeader(frames, sampleRate) {
   view.setUint16(20, 1, true);
   view.setUint16(22, 2, true);
   view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * BYTES_PER_FRAME, true);
-  view.setUint16(32, BYTES_PER_FRAME, true);
-  view.setUint16(34, 16, true);
+  view.setUint32(28, sampleRate * frame, true);
+  view.setUint16(32, frame, true);
+  view.setUint16(34, bits, true);
   text(36, "data");
   view.setUint32(40, data, true);
   return out;
@@ -3663,7 +3776,8 @@ async function renderArrangement(EngineClass, input, settings, opts = {}) {
   } }));
   return { ...result, loudness };
 }
-async function renderPass2(EngineClass, input, settings, level2, opts) {
+var ARRANGEMENT_HELD_FRAMES = (rate) => CHUNK_FRAMES + Math.round(ARRANGEMENT_FADE_SECONDS * rate) + 128;
+async function renderPass2(EngineClass, input, settings, level2, opts, stems) {
   const { signal, progress } = opts;
   const rate = settings.sampleRate;
   if (!ARRANGEMENT_RATES.includes(rate)) throw new Error("Arrangements export at 44.1 or 48 kHz.");
@@ -3678,7 +3792,7 @@ async function renderPass2(EngineClass, input, settings, level2, opts) {
   const limitFrames = estimate.frames + compiled.lengthSteps + rate;
   const engine = new EngineClass(rate);
   const chunks = [];
-  const pending = new Float32Array((CHUNK_FRAMES + fadeFrames + 128) * 2);
+  const pending = new Float32Array(ARRANGEMENT_HELD_FRAMES(rate) * 2);
   let held = 0;
   let written = 0;
   let peak = 0;
@@ -3689,12 +3803,17 @@ async function renderPass2(EngineClass, input, settings, level2, opts) {
   const emit = (frames, totalFrames) => {
     const pcm = new Uint8Array(frames * BYTES_PER_FRAME);
     const view = new DataView(pcm.buffer);
-    for (let i = 0; i < frames; i++) {
+    const gainAt = (i) => {
       const n = written + i;
       let gain = level2;
       if (totalFrames !== null && fadeFrames > 0 && totalFrames - 1 - n < fadeFrames) {
         gain *= 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, totalFrames - 1 - n) / fadeFrames);
       }
+      return gain;
+    };
+    stems?.emit(frames, gainAt);
+    for (let i = 0; i < frames; i++) {
+      const gain = gainAt(i);
       for (let ch = 0; ch < 2; ch++) {
         const value = pending[i * 2 + ch] * gain;
         if (!Number.isFinite(value)) throw new Error("Engine produced a non-finite sample. Export discarded.");
@@ -3723,6 +3842,7 @@ async function renderPass2(EngineClass, input, settings, level2, opts) {
     const refused = compiled.lanes.length ? engine.arrangement_load_lanes(compiled.cues, compiled.scenes, compiled.lanes, compiled.lengthSteps) : engine.arrangement_load(compiled.cues, compiled.scenes, compiled.lengthSteps);
     if (refused !== 0) throw new Error(`The engine refused the arrangement (refusal ${refused}).`);
     engine.reset_noise();
+    if (stems) StemWriter.start(engine);
     if (!engine.arrangement_play()) throw new Error("The engine refused to play the arrangement.");
     const left = new Float32Array(128), right = new Float32Array(128);
     const rows = opts.events && engine.take_events_into ? new Float64Array(EVENT_ROWS * EVENT_WIDTH) : null;
@@ -3749,6 +3869,7 @@ async function renderPass2(EngineClass, input, settings, level2, opts) {
         pending[(held + i) * 2] = l[i];
         pending[(held + i) * 2 + 1] = r[i];
       }
+      stems?.take(engine, 0, keep);
       held += keep;
       rendered += want;
       if (held >= CHUNK_FRAMES + fadeFrames) emit(CHUNK_FRAMES, musicFrames < 0 ? null : total);
@@ -3940,6 +4061,66 @@ function generateMelody(source, harmony, settings, locks) {
     sourceRevision: source.revision
   });
 }
+
+// frontend/lib/stem-renderer.ts
+var STEM_RENDERER_VERSION = "stem-renderer-1";
+var stemFileName = (lane) => `${lane + 1} ${STEM_LANES[lane].name}.wav`;
+var stemBytesUpTo = (frames) => STEM_LANES.length * (WAV_HEADER_BYTES + frames * STEM_BYTES_PER_FRAME);
+function stemRefusal(musicSeconds) {
+  return musicSeconds > STEM_MAX_SECONDS ? `This is ${formatDuration(musicSeconds)} long; stems export up to ${formatDuration(STEM_MAX_SECONDS)}.` : null;
+}
+async function renderStems(EngineClass, input, opts) {
+  const { normalize, ...settings } = input.settings;
+  const rate = settings.sampleRate;
+  const refusal = stemRefusal(input.source === "mix" ? input.settings.seconds : estimateArrangement(input.input.arrangement, input.settings).musicSeconds);
+  if (refusal) throw new Error(refusal);
+  const pass = async (level2, progress, stems) => {
+    const r = input.source === "mix" ? { ...await renderPass(EngineClass, input.snapshot, input.track, settings, level2, false, opts.signal, progress, stems), notes: [] } : await renderPass2(EngineClass, input.input, settings, level2, { signal: opts.signal, progress, chunk: () => {
+    } }, stems);
+    return { measured: r.measured, frames: r.frames, projectId: r.projectId, revision: r.revision, renderer: r.renderer, notes: r.notes };
+  };
+  const capacity = input.source === "mix" ? 128 : ARRANGEMENT_HELD_FRAMES(rate);
+  let trimDb = 0;
+  let peaks = new Float64Array(STEM_LANES.length);
+  const { result, loudness } = await withLoudness(normalize, opts.progress, async (level2, write, progress) => {
+    if (!write) return pass(level2, progress);
+    for (; ; ) {
+      const stems = new StemWriter(opts.chunk, capacity);
+      const r = await pass(level2 * 10 ** (trimDb / 20), progress, stems);
+      stems.finish();
+      peaks = stems.peaks;
+      const hottest = Math.max(...peaks);
+      if (stems.frames !== r.frames) throw new Error("The stems and the mix came out different lengths. Export discarded.");
+      if (hottest <= 1) return r;
+      trimDb += Math.floor(-2e3 * Math.log10(hottest)) / 100;
+      opts.restart();
+    }
+  });
+  if (trimDb && loudness?.normalize) {
+    loudness.normalize = {
+      ...loudness.normalize,
+      gainDb: Math.round((loudness.normalize.gainDb + trimDb) * 100) / 100,
+      reached: false,
+      note: `Under the target by ${(-trimDb).toFixed(1)} dB, so that no stem clips.`
+    };
+  }
+  const bytes = WAV_HEADER_BYTES + result.frames * STEM_BYTES_PER_FRAME;
+  const lanes = STEM_LANES.map((l, lane) => ({ lane, ...l, peak: peaks[lane] }));
+  return {
+    files: lanes.filter((l) => l.peak > 0).map((l) => ({ ...l, bytes, header: wavHeader(result.frames, rate, 24) })),
+    silent: lanes.filter((l) => l.peak === 0).map((l) => l.id),
+    frames: result.frames,
+    sampleRate: rate,
+    seconds: result.frames / rate,
+    trimDb,
+    loudness,
+    projectId: result.projectId,
+    revision: result.revision,
+    renderer: `${STEM_RENDERER_VERSION}+${result.renderer}`,
+    format: `wav/pcm${STEM_FORMAT.bitDepth}/stereo`,
+    notes: result.notes
+  };
+}
 export {
   ARRANGEMENT_FORMAT,
   ARRANGEMENT_MAX_SECONDS,
@@ -3973,6 +4154,10 @@ export {
   SIDECHAIN_TARGETS,
   SIDECHAIN_VECTOR,
   SNAPS,
+  STEM_FORMAT,
+  STEM_LANES,
+  STEM_MAX_SECONDS,
+  STEM_RENDERER_VERSION,
   STEPS_PER_BAR2 as STEPS_PER_BAR,
   SWEEP_TARGETS,
   applyProject,
@@ -4014,6 +4199,7 @@ export {
   renderArrangement,
   renderContext,
   renderProject,
+  renderStems,
   resolvedArrangement,
   roman,
   sceneChanges,
@@ -4023,6 +4209,9 @@ export {
   snapshotOf,
   spanOf,
   startProject,
+  stemBytesUpTo,
+  stemFileName,
+  stemRefusal,
   stepsToSeconds,
   sweepTarget,
   sweepText,

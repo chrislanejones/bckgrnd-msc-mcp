@@ -108,11 +108,11 @@ const positionSchema = z.union([
 type Position = z.infer<typeof positionSchema>;
 const stepOf = (p: Position) => ('step' in p ? p.step : (p.bar - 1) * STEPS_PER_BAR + (p.beat - 1) * 4 + (p.sixteenth - 1));
 
-const arrangementInput = {
+export const arrangementInput = {
   arrangement: z.record(z.string(), z.unknown()).optional().describe('The arrangement document (bckgrnd-msc/arrangement v1 or v2), inline'),
   arrangement_path: z.string().optional().describe('Or: an absolute path to an arrangement .json (or a performance take v2, converted as the app converts it)'),
 };
-const sessionInput = {
+export const sessionInput = {
   track: z.string().optional().describe("Play with this track's factory scenes and mix. Default: the arrangement's own track"),
   project_path: z.string().optional().describe("Or: an absolute path to a saved .bckgrnd.json project whose scene slots and mix to use"),
 };
@@ -173,18 +173,25 @@ function compileCheck(s: Session, a: Arrangement) {
 
 type RenderMeta = Omit<ArrangementRenderResult, 'header' | 'chunks'>;
 
-export async function renderArrangementFile(s: Session, a: Arrangement, settings: ArrangementRenderSettings, outputPath: string, overwrite: boolean, job: JobOptions = {}) {
-  const problem = outputProblem(outputPath, ['.wav'], overwrite);
-  if (problem) throw new Error(problem);
-  // Refuse before any work, in the editor's words: conflicts, then compile refusals, then length.
+/**
+ * What the renderer needs, or a refusal before any work in the editor's words: conflicts,
+ * then length, then what doesn't compile for the session.
+ */
+export function prepareRender(s: Session, a: Arrangement, settings: ArrangementRenderSettings) {
   const conflicts = validateArrangement(a);
   if (conflicts.length) throw new Error(`The arrangement has ${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'}: ${conflicts[0]!.message} Fix ${conflicts.length === 1 ? 'it' : 'them'} first (bckgrnd_validate_arrangement lists them).`);
   const estimate = estimateArrangement(a, settings);
   if (estimate.refusal) throw new Error(estimate.refusal);
   const compiled = compileCheck(s, a);
   if (!compiled.ok) throw new Error(compiled.reason);
+  return { input: structuredClone(renderInput(s, a)), estimate };
+}
+
+export async function renderArrangementFile(s: Session, a: Arrangement, settings: ArrangementRenderSettings, outputPath: string, overwrite: boolean, job: JobOptions = {}) {
+  const problem = outputProblem(outputPath, ['.wav'], overwrite);
+  if (problem) throw new Error(problem);
+  const { input, estimate } = prepareRender(s, a, settings);
   const started = performance.now();
-  const input = structuredClone(renderInput(s, a));
   const meta = await atomicOutput(outputPath, overwrite, (temporary) => new Promise<RenderMeta>((resolve, reject) => {
     const worker = new Worker(new URL('../dist/arrangement-worker.js', import.meta.url), { workerData: { input, settings, path: temporary } });
     let settled = false;
