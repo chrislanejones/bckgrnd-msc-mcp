@@ -20,7 +20,7 @@
  * | `.dirty`, `.conflicts`, `.notes`, `.canUndo`, `.canRedo`, `.snap`, `.selected`, `.selection` | Reactive state |
  * | `.setSnap(s)`, `.select(id)`, `.selectMany(ids)`, `.toggleSelect(id)` | The snap preference (`bckgrnd-msc:arrangement-snap`), the selection |
  * | `.fromTake()`, `.startEmpty()`, `.open(text, filename?)`, `.close()` | Make, open or close one |
- * | `.move(id, at)`, `.nudge(id, dir, by?)`, `.remove(id)`, `.duplicate(id)`, `.insert(kind, at, props?)` (scene, fill, rise, repeat), `.update(id, props)` | Edits: `Result` |
+ * | `.move(id, at)`, `.nudge(id, dir, by?)`, `.remove(id)`, `.duplicate(id)`, `.insert(kind, at, props?)` (scene, fill, rise, repeat, sweep), `.update(id, props)` | Edits: `Result` |
  * | `.nudgeSelection(dir, by?)`, `.removeSelection()`, `.setLength(bars)`, `.minLength()` | Edits on the whole selection, and the length |
  * | `.undo()`, `.redo()` | History, 200 steps, selection included |
  * | `.save()`, `.exportArrangement()` | Download, or `{ filename, json }` |
@@ -30,7 +30,12 @@
  */
 import { type InitialState, type PerformanceRecording, type TakeExport } from './recording.js';
 export declare const ARRANGEMENT_FORMAT = "bckgrnd-msc/arrangement";
-export declare const ARRANGEMENT_VERSION = 1;
+/** The newest version this reads: 2 adds sweeps (Night 26, ADR-040). */
+export declare const ARRANGEMENT_VERSION = 2;
+/** What a document is written as: 2 only with a sweep, so any other still opens in 1.0. */
+export declare const versionFor: (events: readonly {
+    kind: string;
+}[]) => 1 | 2;
 export declare const STEPS_PER_BAR = 16;
 /** Undo keeps this many steps. */
 export declare const HISTORY_LIMIT = 200;
@@ -87,7 +92,18 @@ export type RepeatEvent = Base & {
     division: RepeatDivision;
     length: number;
 };
-export type ArrangementEvent = SceneEvent | FillEvent | RiseEvent | RepeatEvent;
+/**
+ * One control moving from `at` to exactly `to`, `length` steps later (version 2). Without
+ * `from` it starts wherever the control is. What it can move: `SWEEP_TARGETS`.
+ */
+export type SweepEvent = Base & {
+    kind: 'sweep';
+    target: string;
+    length: number;
+    from?: number;
+    to: number;
+};
+export type ArrangementEvent = SceneEvent | FillEvent | RiseEvent | RepeatEvent | SweepEvent;
 export type ArrangementKind = ArrangementEvent['kind'];
 /** The take an arrangement came from. */
 export type ArrangementSource = {
@@ -97,7 +113,7 @@ export type ArrangementSource = {
 };
 export type Arrangement = {
     format: typeof ARRANGEMENT_FORMAT;
-    version: typeof ARRANGEMENT_VERSION;
+    version: 1 | 2;
     track: string;
     bpm: number;
     stepsPerBar: typeof STEPS_PER_BAR;
@@ -160,7 +176,7 @@ export type SceneChange = {
 export declare function sceneChanges(a: Arrangement): SceneChange[];
 /** "bar 5.1", or "bar 5.4.3" off a beat. */
 export declare function placeLabel(at: number): string;
-/** What an event is, in words: "Scene Sparse", "Busy beat fill", "Fill into Drop", "Rise to Drop", "Repeat 1/8". */
+/** What an event is, in words: "Scene Sparse", "Busy beat fill", "Fill into Drop", "Rise to Drop", "Repeat 1/8", "Filter sweep to 864 Hz". */
 export declare function eventName(e: ArrangementEvent): string;
 /** For a list or a timeline: `{ label, position, detail }`. */
 export declare function describeArrangementEvent(e: ArrangementEvent): {
@@ -176,7 +192,7 @@ export declare function validate(a: Arrangement): Conflict[];
 /**
  * Whether `x`, added to `a` under a new id, would add a conflict: exactly the conflicts
  * `validate` finds that involve `x` (its grid and the end, a scene change on its step, a
- * change inside a Rise, overlapping Rises, fills or repeats), with `a`'s indexed once.
+ * change inside a Rise, overlapping Rises, fills, repeats or sweeps), with `a`'s indexed once.
  * `duplicate` asks it at every place it tries, instead of validating the whole document
  * twice a place (billions of pairs in a long arrangement of short events). `commit`
  * still validates the result.
@@ -226,7 +242,7 @@ export type Opened = {
     reason: string;
 };
 /**
- * Open a file: an arrangement (version 1), or a take v2, converted with `fromTake`.
+ * Open a file: an arrangement (version 1 or 2), or a take v2, converted with `fromTake`.
  * Refuses a project file, another version and anything else, in plain English. An
  * arrangement with conflicts opens, with them listed.
  */
@@ -240,6 +256,8 @@ export type InsertProps = {
     rise: Partial<Pick<RiseEvent, 'slot' | 'bars' | 'withFill' | 'crash'>>;
     /** Night 15B: a Beat Repeat (1/8 for one beat unless given). */
     repeat: Partial<Pick<RepeatEvent, 'division' | 'length'>>;
+    /** Night 26: a sweep (the filter, over 4 bars or what is left, from where it is, unless given). */
+    sweep: Partial<Pick<SweepEvent, 'target' | 'length' | 'from' | 'to'>>;
 };
 export type InsertKind = keyof InsertProps;
 /** What `update` may change, by kind. `at` moves it (snapped). */
@@ -253,6 +271,10 @@ export type UpdateProps = Partial<{
     bars: RiseBars;
     withFill: boolean;
     division: RepeatDivision;
+    target: string;
+    /** Null: from wherever the control is. */
+    from: number | null;
+    to: number;
 }>;
 export type EditorDefaults = {
     fillStyle: string | null;
@@ -323,7 +345,7 @@ export declare class ArrangementEditor {
     /**
      * Insert a scene (the next slot after the scene sounding there), a fill (the current
      * style and length), a Rise (to the next slot, 4 bars, no fill, no crash) or a Beat
-     * Repeat (1/8, one beat). Snapped and conflict-checked like every edit.
+     * Repeat (1/8, one beat), or a sweep (the filter, 4 bars). Snapped and conflict-checked like every edit.
      */
     insert<K extends InsertKind>(kind: K, at: number, props?: InsertProps[K]): Result;
     /** Change an event's own fields (not its kind or id). A move snaps. */

@@ -138,6 +138,7 @@ decided, what was turned down, and what would make it the wrong call later.
 | `bckgrnd_inspect_arrangement` | Events at bar.beat with seconds, the scene timeline and WAV estimates (local) |
 | `bckgrnd_edit_arrangement` | Insert, move, update, remove, duplicate or resize with the app's editor; all or nothing (local) |
 | `bckgrnd_render_arrangement` | Render an arrangement to WAV, byte-identical to the app's Arrangement export (local) |
+| `bckgrnd_render_stems` | A project or arrangement as one WAV per stem, the same length and adding up to the mix (local, 1.1 development) |
 
 Project outputs report measured render time, revision, build identity, duration, format, peak and RMS. Performance depends on the host and composition.
 
@@ -173,7 +174,7 @@ desktop package contents. Neither touches anything the MCP vendors.
 Replaces the unpublished 0.4.0 candidates. Everything in 0.4.0-rc.2, plus five
 arrangement tools (create, validate, inspect, edit, render), project v5 (a
 song's harmony) and arrangement scenes that play their own pattern lanes, as
-the app does. Fifteen local tools; the hosted server is unchanged at five.
+the app does. Sixteen local tools; the hosted server is unchanged at five.
 Every v0.3.1 call still works the same. Engine, library and renderer from
 bckgrnd-msc `08329d3`.
 

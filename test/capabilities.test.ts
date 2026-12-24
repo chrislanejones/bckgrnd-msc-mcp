@@ -52,20 +52,20 @@ describe('bckgrnd_check_setup capabilities', () => {
       stem_count: 8,
     });
     expect(setup.track_count).toBe(20);
-    expect(setup.project_version).toBe(5);
-    expect(setup.readable_project_versions).toEqual([1, 2, 3, 4, 5]);
+    expect(setup.project_version).toBe(7);
+    expect(setup.readable_project_versions).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(setup.sections).toEqual({ EDM: 6, 'Hip-hop': 2, Lofi: 6, Breaks: 6 });
   });
 
   it('lists exactly the tools the server registers', async () => {
     const { tools } = await client.listTools();
     expect([...setup.tools].sort()).toEqual(tools.map((t) => t.name).sort());
-    expect(setup.tools).toHaveLength(15);
+    expect(setup.tools).toHaveLength(16);
   });
 
   it('reports only what a registered tool provides', () => {
     expect(setup.capabilities).toEqual({
-      project_rendering: true, project_editing: false, beat_mapping: true, timeline_rendering: false,
+      project_rendering: true, stem_rendering: true, project_editing: false, beat_mapping: true, timeline_rendering: false,
       individual_stem_volume: false, scheduled_scene_launches: false, fill_style_rendering: false,
       arrangement_rendering: true, arrangement_editing: true,
     });
@@ -82,7 +82,7 @@ describe('bckgrnd_check_setup capabilities', () => {
       beat_fill_styles: ['classic', 'simple', 'busy', 'syncopated'],
       tracks_with_beat_fill_styles: 20,
       performance_take_version: 2,
-      arrangement_version: 1,
+      arrangement_version: 2,
       arrangement_offline_render: true,
     });
     expect(setup.engine_features.parameters).toContain('fx.reverbMix');
@@ -98,7 +98,7 @@ describe('capabilitiesOf', () => {
     const later = capabilitiesOf([
       tool('bckgrnd_render_project', 'stem_volumes', 'scene_launches', 'fill_style'),
       tool('bckgrnd_edit_project'), tool('bckgrnd_beat_map'), tool('bckgrnd_render_timeline'),
-      tool('bckgrnd_render_arrangement'), tool('bckgrnd_edit_arrangement'),
+      tool('bckgrnd_render_arrangement'), tool('bckgrnd_edit_arrangement'), tool('bckgrnd_render_stems'),
     ]);
     expect(Object.values(later).every((v) => v === true)).toBe(true);
   });

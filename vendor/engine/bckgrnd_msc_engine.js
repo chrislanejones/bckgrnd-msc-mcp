@@ -132,6 +132,20 @@ export class Engine {
         return ret;
     }
     /**
+     * Where sweeps have moved the base since the last call: `[scene vector index, value]`
+     * per slot, as many as fit in `out`. Returns how many. Read for the host's knobs and
+     * faders; a sweep taken over by hand is in it once more, with the hand's value.
+     * Allocates nothing.
+     * @param {Float32Array} out
+     * @returns {number}
+     */
+    arrangement_sweeps_into(out) {
+        var ptr0 = passArrayF32ToWasm0(out, wasm.__wbindgen_malloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ret = wasm.engine_arrangement_sweeps_into(this.__wbg_ptr, ptr0, len0, out);
+        return ret >>> 0;
+    }
+    /**
      * Capture the last ~1.35 s of output and play it backwards with a rising rate.
      *
      * This replaces the original's `ScriptProcessorNode` tap. If nothing worth
@@ -337,6 +351,15 @@ export class Engine {
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.engine_load_track_wasm(this.__wbg_ptr, ptr0, len0);
         return ret !== 0;
+    }
+    /**
+     * A meter at this engine's rate (`contracts/loudness.json`). It is the caller's: the
+     * engine never feeds it, so asking for one changes nothing the engine plays.
+     * @returns {LoudnessMeter}
+     */
+    loudness_meter() {
+        const ret = wasm.engine_loudness_meter(this.__wbg_ptr);
+        return LoudnessMeter.__wrap(ret);
     }
     /**
      * @param {number} sample_rate
@@ -812,6 +835,21 @@ export class Engine {
         wasm.engine_set_bpm(this.__wbg_ptr, bpm);
     }
     /**
+     * The mix bus compressor (Night 23): enabled (0 or 1), threshold dB, ratio, attack
+     * ms, release ms, knee dB, makeup dB, mix 0..1, in that order
+     * (`contracts/dynamics.json` `vector`). Returns false, changing nothing, unless all
+     * eight are finite and in range. Project-global: kept across track loads, scenes,
+     * builds, Stop and Panic. Stop and Panic clear its detector, not its setting.
+     * @param {Float32Array} values
+     * @returns {boolean}
+     */
+    set_dynamics(values) {
+        const ptr0 = passArrayF32ToWasm0(values, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.engine_set_dynamics(this.__wbg_ptr, ptr0, len0);
+        return ret !== 0;
+    }
+    /**
      * The latched echo throw (the older UI toggle). Kept alongside the Echo Throw
      * gesture: the throw is engaged while this is on or any Echo Throw is held.
      * Deprecated compatibility latch. New hosts use tokened gestures. Kept for
@@ -943,11 +981,37 @@ export class Engine {
         wasm.engine_set_send_index(this.__wbg_ptr, index, amount);
     }
     /**
+     * The kick sidechain (Night 24): enabled (0 or 1), target (0 bass, 1 music), amount
+     * dB, attack ms, release ms, mix 0..1, threshold dB, ratio, knee dB, key highpass Hz,
+     * in that order (`contracts/sidechain.json` `vector`). Returns false, changing
+     * nothing, unless all ten are finite and in range. Project-global, and kept, as
+     * [`Engine::set_dynamics`] is. It does not touch the track's built-in pump.
+     * @param {Float32Array} values
+     * @returns {boolean}
+     */
+    set_sidechain(values) {
+        const ptr0 = passArrayF32ToWasm0(values, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.engine_set_sidechain(this.__wbg_ptr, ptr0, len0);
+        return ret !== 0;
+    }
+    /**
      * @param {number} index
      * @param {boolean} solo
      */
     set_solo_index(index, solo) {
         wasm.engine_set_solo_index(this.__wbg_ptr, index, solo);
+    }
+    /**
+     * Keep the stems of everything rendered from here on (`stems.rs`), or stop. For an
+     * offline render, before Play on a fresh engine: refused (false) while playing, since
+     * the echo and room already sounding belong to no one stem. Allocates.
+     * @param {boolean} on
+     * @returns {boolean}
+     */
+    set_stem_export(on) {
+        const ret = wasm.engine_set_stem_export(this.__wbg_ptr, on);
+        return ret !== 0;
     }
     /**
      * Hardware-style balance, 0..1: 0.5 (center) leaves both channels at unity,
@@ -988,8 +1052,31 @@ export class Engine {
     set_width(width) {
         wasm.engine_set_width(this.__wbg_ptr, width);
     }
+    /**
+     * The stems of the last [`Engine::process`] call (up to 512 frames), interleaved:
+     * per frame, per lane in `contracts/stems.json` order, left and right. Returns the
+     * frames written, 0 when no stem export is on.
+     * @param {Float32Array} out
+     * @returns {number}
+     */
+    stems_into(out) {
+        var ptr0 = passArrayF32ToWasm0(out, wasm.__wbindgen_malloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ret = wasm.engine_stems_into(this.__wbg_ptr, ptr0, len0, out);
+        return ret >>> 0;
+    }
     stop() {
         wasm.engine_stop(this.__wbg_ptr);
+    }
+    /**
+     * The deepest gain reduction the mix bus compressor applied since the last call,
+     * in dB (0 or negative), or NaN if it did not run (bypassed). For the meter, read
+     * at telemetry rate; it does not allocate.
+     * @returns {number}
+     */
+    take_dynamics_reduction() {
+        const ret = wasm.engine_take_dynamics_reduction(this.__wbg_ptr);
+        return ret;
     }
     /**
      * Move waiting events into `out`, five numbers each (`[kind, request id, a, b,
@@ -1005,6 +1092,24 @@ export class Engine {
         return ret >>> 0;
     }
     /**
+     * The loudest kick the sidechain heard since the last call, in dBFS after the fader
+     * and the key filter (-160 for silence), or NaN if it did not run (bypassed).
+     * @returns {number}
+     */
+    take_sidechain_key() {
+        const ret = wasm.engine_take_sidechain_key(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * The deepest gain reduction the kick sidechain gave its targets since the last
+     * call, in dB (0 or negative, Mix included), or NaN if it did not run (bypassed).
+     * @returns {number}
+     */
+    take_sidechain_reduction() {
+        const ret = wasm.engine_take_sidechain_reduction(this.__wbg_ptr);
+        return ret;
+    }
+    /**
      * @returns {number}
      */
     visual_step() {
@@ -1013,6 +1118,58 @@ export class Engine {
     }
 }
 if (Symbol.dispose) Engine.prototype[Symbol.dispose] = Engine.prototype.free;
+
+/**
+ * One stereo meter.
+ */
+export class LoudnessMeter {
+    static __wrap(ptr) {
+        const obj = Object.create(LoudnessMeter.prototype);
+        obj.__wbg_ptr = ptr;
+        LoudnessMeterFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        LoudnessMeterFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_loudnessmeter_free(ptr, 0);
+    }
+    /**
+     * Measure one block. The slices are read, never written.
+     * @param {Float32Array} left
+     * @param {Float32Array} right
+     */
+    process(left, right) {
+        const ptr0 = passArrayF32ToWasm0(left, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(right, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.loudnessmeter_process(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * Momentary, short-term and integrated LUFS, the true peak in dBTP and the seconds
+     * measured. NaN is "no reading yet" (a window not filled, nothing over the gate);
+     * `SILENCE` is a measured silence.
+     * @param {Float32Array} out
+     */
+    read_into(out) {
+        var ptr0 = passArrayF32ToWasm0(out, wasm.__wbindgen_malloc);
+        var len0 = WASM_VECTOR_LEN;
+        wasm.loudnessmeter_read_into(this.__wbg_ptr, ptr0, len0, out);
+    }
+    /**
+     * Start again, as new.
+     */
+    reset() {
+        wasm.loudnessmeter_reset(this.__wbg_ptr);
+    }
+}
+if (Symbol.dispose) LoudnessMeter.prototype[Symbol.dispose] = LoudnessMeter.prototype.free;
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -1041,6 +1198,9 @@ function __wbg_get_imports() {
 const EngineFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_engine_free(ptr, 1));
+const LoudnessMeterFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_loudnessmeter_free(ptr, 1));
 
 function getArrayU8FromWasm0(ptr, len) {
     ptr = ptr >>> 0;

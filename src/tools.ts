@@ -170,7 +170,7 @@ Args:
   - output_path (string, optional): absolute path ending in .mp3 or .wav. Default: next to the voice file, named <voice>.with-<track>.mp3
   - overwrite (boolean, default false)
 
-Returns: { path, voice_seconds, total_seconds, music, music_db, loudness_lufs, voice_lufs, music_lufs, voice_gain_db, music_gain_db, duck, output_lufs, output_true_peak_dbfs }`,
+Returns: { path, voice_seconds, total_seconds, music, music_db, loudness_lufs, voice_lufs, music_lufs, voice_gain_db, music_gain_db, duck, output_lufs, output_true_peak_dbfs }, plus with final_lufs { final_lufs, true_peak_dbfs, mastering_target_met, mastering_mode }: linear is one gain over the whole mix, dynamic a moving gain and limiter, which ffmpeg switches to when one gain would pass the peak ceiling`,
       inputSchema: mixInputSchema.shape,
       outputSchema: {
         path: z.string(),
@@ -195,6 +195,7 @@ Returns: { path, voice_seconds, total_seconds, music, music_db, loudness_lufs, v
         final_lufs: z.number().optional(),
         true_peak_dbfs: z.number().optional(),
         mastering_target_met: z.boolean().optional(),
+        mastering_mode: z.enum(['linear', 'dynamic']).optional(),
         project: z.record(z.string(), z.unknown()).optional(),
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
@@ -202,7 +203,7 @@ Returns: { path, voice_seconds, total_seconds, music, music_db, loudness_lufs, v
     async (args, extra) => {
       try {
         const result = await mixNarration(args, toolJob(extra));
-        return ok(`Mixed ${result.music} under ${basename(args.voice_path)}. ${result.total_seconds} s, ${result.output_lufs} LUFS.${result.mastering_target_met === false ? ' The final loudness target was not reached; inspect the measured result.' : ''}\n${result.path}`, result);
+        return ok(`Mixed ${result.music} under ${basename(args.voice_path)}. ${result.total_seconds} s, ${result.output_lufs} LUFS.${result.mastering_target_met === false ? ' The final loudness target was not reached; inspect the measured result.' : ''}${result.mastering_mode === 'dynamic' ? ' Reaching it took a moving gain and a limiter, so the mix\'s dynamics changed.' : ''}\n${result.path}`, result);
       } catch (error) { return fail(errorText(error)); }
     },
   );

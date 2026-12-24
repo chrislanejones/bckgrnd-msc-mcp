@@ -66,6 +66,13 @@ export class Engine {
      */
     arrangement_step(): number;
     /**
+     * Where sweeps have moved the base since the last call: `[scene vector index, value]`
+     * per slot, as many as fit in `out`. Returns how many. Read for the host's knobs and
+     * faders; a sweep taken over by hand is in it once more, with the hand's value.
+     * Allocates nothing.
+     */
+    arrangement_sweeps_into(out: Float32Array): number;
+    /**
      * Capture the last ~1.35 s of output and play it backwards with a rising rate.
      *
      * This replaces the original's `ScriptProcessorNode` tap. If nothing worth
@@ -169,6 +176,11 @@ export class Engine {
     levels_into(out: Float32Array): void;
     levels_json(): string;
     load_track_wasm(json: string): boolean;
+    /**
+     * A meter at this engine's rate (`contracts/loudness.json`). It is the caller's: the
+     * engine never feeds it, so asking for one changes nothing the engine plays.
+     */
+    loudness_meter(): LoudnessMeter;
     static new(sample_rate: number): Engine;
     constructor(sample_rate: number);
     nudge(dir: number): void;
@@ -438,6 +450,14 @@ export class Engine {
     set_bands(low: number, mid: number, high: number): void;
     set_bpm(bpm: number): void;
     /**
+     * The mix bus compressor (Night 23): enabled (0 or 1), threshold dB, ratio, attack
+     * ms, release ms, knee dB, makeup dB, mix 0..1, in that order
+     * (`contracts/dynamics.json` `vector`). Returns false, changing nothing, unless all
+     * eight are finite and in range. Project-global: kept across track loads, scenes,
+     * builds, Stop and Panic. Stop and Panic clear its detector, not its setting.
+     */
+    set_dynamics(values: Float32Array): boolean;
+    /**
      * The latched echo throw (the older UI toggle). Kept alongside the Echo Throw
      * gesture: the throw is engaged while this is on or any Echo Throw is held.
      * Deprecated compatibility latch. New hosts use tokened gestures. Kept for
@@ -504,7 +524,21 @@ export class Engine {
      */
     set_scene(values: Float32Array): boolean;
     set_send_index(index: number, amount: number): void;
+    /**
+     * The kick sidechain (Night 24): enabled (0 or 1), target (0 bass, 1 music), amount
+     * dB, attack ms, release ms, mix 0..1, threshold dB, ratio, knee dB, key highpass Hz,
+     * in that order (`contracts/sidechain.json` `vector`). Returns false, changing
+     * nothing, unless all ten are finite and in range. Project-global, and kept, as
+     * [`Engine::set_dynamics`] is. It does not touch the track's built-in pump.
+     */
+    set_sidechain(values: Float32Array): boolean;
     set_solo_index(index: number, solo: boolean): void;
+    /**
+     * Keep the stems of everything rendered from here on (`stems.rs`), or stop. For an
+     * offline render, before Play on a fresh engine: refused (false) while playing, since
+     * the echo and room already sounding belong to no one stem. Allocates.
+     */
+    set_stem_export(on: boolean): boolean;
     /**
      * Hardware-style balance, 0..1: 0.5 (center) leaves both channels at unity,
      * lower fades the right channel, higher fades the left, and each end silences
@@ -524,14 +558,59 @@ export class Engine {
      * Stereo width: 0 mono, 1 as mixed (the default), up to 1.5 wider.
      */
     set_width(width: number): void;
+    /**
+     * The stems of the last [`Engine::process`] call (up to 512 frames), interleaved:
+     * per frame, per lane in `contracts/stems.json` order, left and right. Returns the
+     * frames written, 0 when no stem export is on.
+     */
+    stems_into(out: Float32Array): number;
     stop(): void;
+    /**
+     * The deepest gain reduction the mix bus compressor applied since the last call,
+     * in dB (0 or negative), or NaN if it did not run (bypassed). For the meter, read
+     * at telemetry rate; it does not allocate.
+     */
+    take_dynamics_reduction(): number;
     /**
      * Move waiting events into `out`, five numbers each (`[kind, request id, a, b,
      * serial]`, [`scene::EVENT_WIDTH`]), oldest first. Returns how many were moved; any
      * that did not fit stay queued.
      */
     take_events_into(out: Float64Array): number;
+    /**
+     * The loudest kick the sidechain heard since the last call, in dBFS after the fader
+     * and the key filter (-160 for silence), or NaN if it did not run (bypassed).
+     */
+    take_sidechain_key(): number;
+    /**
+     * The deepest gain reduction the kick sidechain gave its targets since the last
+     * call, in dB (0 or negative, Mix included), or NaN if it did not run (bypassed).
+     */
+    take_sidechain_reduction(): number;
     visual_step(): number;
+}
+
+/**
+ * One stereo meter.
+ */
+export class LoudnessMeter {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Measure one block. The slices are read, never written.
+     */
+    process(left: Float32Array, right: Float32Array): void;
+    /**
+     * Momentary, short-term and integrated LUFS, the true peak in dBTP and the seconds
+     * measured. NaN is "no reading yet" (a window not filled, nothing over the gate);
+     * `SILENCE` is a measured silence.
+     */
+    read_into(out: Float32Array): void;
+    /**
+     * Start again, as new.
+     */
+    reset(): void;
 }
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
@@ -539,6 +618,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_engine_free: (a: number, b: number) => void;
+    readonly __wbg_loudnessmeter_free: (a: number, b: number) => void;
     readonly engine_active_build: (a: number) => number;
     readonly engine_active_fill: (a: number) => number;
     readonly engine_arrangement_end_offset: (a: number) => number;
@@ -548,6 +628,7 @@ export interface InitOutput {
     readonly engine_arrangement_play: (a: number) => number;
     readonly engine_arrangement_playing: (a: number) => number;
     readonly engine_arrangement_step: (a: number) => number;
+    readonly engine_arrangement_sweeps_into: (a: number, b: number, c: number, d: any) => number;
     readonly engine_backspin: (a: number) => void;
     readonly engine_base_into: (a: number, b: number, c: number, d: any) => number;
     readonly engine_brake: (a: number) => void;
@@ -568,6 +649,7 @@ export interface InitOutput {
     readonly engine_levels_into: (a: number, b: number, c: number, d: any) => void;
     readonly engine_levels_json: (a: number) => [number, number];
     readonly engine_load_track_wasm: (a: number, b: number, c: number) => number;
+    readonly engine_loudness_meter: (a: number) => number;
     readonly engine_new: (a: number) => number;
     readonly engine_new_wasm: (a: number) => number;
     readonly engine_nudge: (a: number, b: number) => void;
@@ -600,6 +682,7 @@ export interface InitOutput {
     readonly engine_scratch_start: (a: number) => void;
     readonly engine_set_bands: (a: number, b: number, c: number, d: number) => void;
     readonly engine_set_bpm: (a: number, b: number) => void;
+    readonly engine_set_dynamics: (a: number, b: number, c: number) => number;
     readonly engine_set_echo: (a: number, b: number) => void;
     readonly engine_set_echo_feedback: (a: number, b: number) => void;
     readonly engine_set_echo_return: (a: number, b: number) => void;
@@ -616,15 +699,24 @@ export interface InitOutput {
     readonly engine_set_reverb_mix: (a: number, b: number) => void;
     readonly engine_set_scene: (a: number, b: number, c: number) => number;
     readonly engine_set_send_index: (a: number, b: number, c: number) => void;
+    readonly engine_set_sidechain: (a: number, b: number, c: number) => number;
     readonly engine_set_solo_index: (a: number, b: number, c: number) => void;
+    readonly engine_set_stem_export: (a: number, b: number) => number;
     readonly engine_set_stereo_balance: (a: number, b: number) => void;
     readonly engine_set_stereo_mode: (a: number, b: number) => void;
     readonly engine_set_swing: (a: number, b: number) => void;
     readonly engine_set_volume_index: (a: number, b: number, c: number) => void;
     readonly engine_set_width: (a: number, b: number) => void;
+    readonly engine_stems_into: (a: number, b: number, c: number, d: any) => number;
     readonly engine_stop: (a: number) => void;
+    readonly engine_take_dynamics_reduction: (a: number) => number;
     readonly engine_take_events_into: (a: number, b: number, c: number, d: any) => number;
+    readonly engine_take_sidechain_key: (a: number) => number;
+    readonly engine_take_sidechain_reduction: (a: number) => number;
     readonly engine_visual_step: (a: number) => number;
+    readonly loudnessmeter_process: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly loudnessmeter_read_into: (a: number, b: number, c: number, d: any) => void;
+    readonly loudnessmeter_reset: (a: number) => void;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

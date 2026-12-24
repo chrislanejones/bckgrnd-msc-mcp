@@ -1,5 +1,109 @@
 # Change Summary
 
+## Unreleased: 1.1 development (Night 28, 12-24-2026; not release-ready until reviewed)
+
+Not on npm, and not part of the 1.0 candidate. Replaces the stacked drafts once reviewed.
+
+- Synced with `pnpm run resync` from bckgrnd-msc `99a6fc0` (build `284a5f0a`, clean tree). The
+  engine, contracts and library are byte-identical to Night 27's; only the shared runtime changed
+  (a clearer note when a set of stems is turned down).
+- `bckgrnd_render_stems` gives its folder ordinary permissions. It came out readable by its owner
+  only, so another account or a sync program couldn't open it.
+- Sixteen local tools and five hosted, both unchanged. Vitest 125/125; parity 74/74
+  byte-identical; the packed package passes over stdio.
+
+## Unreleased: 1.1 development (Night 27, 12-22-2026; not release-ready until reviewed)
+
+Stacked on Night 26 below. Not on npm, and not part of the 1.0 candidate.
+
+- Synced with `node scripts/sync-engine.mjs` from bckgrnd-msc `db86121` (build `19a90ce9`, clean
+  tree): stem export in the engine (`b8f4a2db…`, was `e22319ad…`), `contracts/stems.json` and the
+  shared stem renderer (ADR-041 in the app, draft). Project version stays 7, arrangements at 2.
+- New tool: `bckgrnd_render_stems` ([Tools](Tools.md#bckgrnd_render_stems)), a project or an arrangement
+  as one 24-bit WAV per stem, in step and adding up to the mix. Sixteen local tools. The hosted
+  server is unchanged at five.
+- `bckgrnd_check_setup` reports `stem_rendering`.
+- Existing renders are unchanged: byte-identical to Night 26's bundle.
+- `verify-parity` compares the app's stems with the tool's files. Vitest 125/125;
+  parity 74/74 byte-identical; the packed package passes over stdio.
+
+## Unreleased: 1.1 development (Night 26, 12-22-2026; not release-ready until reviewed)
+
+Stacked on Night 25 below. Not on npm, and not part of the 1.0 candidate.
+
+- Synced with `pnpm run resync` from bckgrnd-msc `b9c6dce` (build `73445b98`, clean tree): sweeps
+  in the engine's cue player (`e22319ad…`, was `374c8b2d…`) and arrangement version 2
+  (ADR-040 in the app, draft). Project version stays 7.
+- `bckgrnd_edit_arrangement` inserts and updates `sweep` events: `target`, `to`, `from`,
+  `sweep_steps`. Every arrangement tool reads versions 1 and 2. A document is version 2 only while
+  it has a sweep.
+- `bckgrnd_create_arrangement` doesn't write sweeps, so its documents still open in app 1.0.
+- `verify-parity` now also renders the arrangements in the previous bundle: without sweeps they are
+  byte-identical to Night 25.
+- Vitest 120/120; parity 70/70 byte-identical; the packed package passes over stdio.
+
+## Unreleased: 1.1 development (Night 25, 12-22-2026; not release-ready until reviewed)
+
+Stacked on Night 24 below. Not on npm, and not part of the 1.0 candidate.
+
+- Synced with `pnpm run resync` from bckgrnd-msc `e26e1fb` (build `0776214c`, clean tree): the
+  loudness meter in the engine (`374c8b2d…`, was `0305369a…`), `contracts/loudness.json`, and
+  normalization in the shared renderers. Project version stays 7.
+- `bckgrnd_render_project` and `bckgrnd_render_arrangement` return `loudness`, and take
+  `normalize_lufs` and `normalize_true_peak_dbtp`: one constant gain, the app's own export rule
+  (ADR-039 in the app, draft). As mixed, the bytes are unchanged.
+- Audit of the existing loudness: measuring is sound. `final_lufs` mastering can leave linear
+  mode by itself when the peak ceiling is in the way. Results now say so in `mastering_mode`
+  (narration mix, previews, video). The processing is unchanged.
+- [Levels](Levels.md) explains both, and why a short clip reads below its voice target.
+- Vitest 117/117; parity 68/68 byte-identical (app and MCP, normalized exports included, and the
+  Night 24 bundle for the 40 stock renders); the packed package passes over stdio.
+
+## Unreleased: 1.1 development (Night 24, 12-22-2026; not release-ready until reviewed)
+
+Stacked on Night 23 below; pairs with bckgrnd-msc `claude/amazing-meitner-sh85o0`. Not on
+npm, and not part of the 1.0 candidate.
+
+- Synced with `pnpm run resync` from bckgrnd-msc `2a2c158` (build `760642a5`, clean tree):
+  the kick sidechain stage in the engine (`0305369a…`, was `0a19961f…`),
+  `contracts/sidechain.json`, project version 7 and the shared runtime's `sidechain` readers.
+- Project files: v1–v7 read, v8 and newer refused by name, files never rewritten. A v7
+  project may carry `sidechain` (project-global; ADR-038 in the app, draft), rendered through
+  the app's own `applyProject()`. v6 → v7 changes only the version; a v6 file carrying one
+  is refused.
+- `bckgrnd_mix_under_voice` is unchanged. Its ducking follows the narration, on finished
+  music. A project whose sidechain is on keeps it: the music dips for the kick inside the
+  render, then the whole bed dips under the voice.
+- Fixtures: `project-v7-sidechain.bckgrnd.json` (the compressor file with Deep Pump on as
+  well); the refused future version is now `project-v8.bckgrnd.json`.
+- Vitest 111/111; parity 62/62 byte-identical (app and MCP, and the Night 23 bundle for the
+  40 stock renders); the packed package passes over stdio.
+- No new tool or tool input sets the sidechain.
+
+## Unreleased: 1.1 development (Night 23, 12-16-2026; not release-ready until reviewed)
+
+Pairs with bckgrnd-msc's 1.1 branch `claude/night23-mix-bus-compression`. Not on npm; the
+package version stays 1.0.0-rc.3, and nothing here is part of the 1.0 candidate.
+
+- Synced with `pnpm run resync` from bckgrnd-msc `71dede5` (build `dee4e607`, clean tree),
+  after the app's review fixes (first synced from `281b8d2`): the mix bus compressor stage
+  in the engine (`0a19961f…`, was `9fa823f3…`),
+  `contracts/dynamics.json`, project version 6 and the shared runtime's `dynamics` readers.
+- Project files: v1–v6 read, v7 and newer refused by name, files never rewritten. A v6
+  project may carry `dynamics` (project-global; ADR-037 in the app, draft); the MCP renders
+  it through the same `applyProject()` as the app. v5 → v6 changes only the version, so
+  every 1.0 project renders the same bytes.
+- Fixtures: `project-v6.bckgrnd.json` (the refused future version) is now
+  `project-v7.bckgrnd.json`; `project-v6-dynamics.bckgrnd.json` is the v5 harmony song as
+  v6 with the Punch preset on.
+- Tests: version expectations move to 6; new tests read the v6 compressor exactly, render
+  it deterministically (off-but-set gives the same bytes as none), and refuse a malformed
+  or v5-carrying `dynamics`. 108/108.
+- Parity: the v6 compressor fixture joins the saved projects, 60/60 byte-identical (app,
+  MCP, and the rc.3 bundle for the 40 stock renders).
+- No new tool or tool input sets the compressor; `bckgrnd_mix_under_voice` keeps its own
+  ducking. A compressor input for the MCP's own renders would be a separate decision.
+
 ## v1.0.0-rc.3: 12-10-2026 (release candidate, not published)
 
 Pairs with the bckgrnd-msc `1.0.0-rc.3` candidate (Night 20, after review). Not on npm. The

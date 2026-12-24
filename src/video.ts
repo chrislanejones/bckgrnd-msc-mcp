@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { tool, measureAudio, masterAudio } from './mix.js';
+import { tool, measureAudio, masterAudio, type MasteringMode } from './mix.js';
 import { mixInputShape } from './settings.js';
 import { mixNarration } from './workflow.js';
 import { atomicOutput, outputProblem } from './paths.js';
@@ -61,7 +61,8 @@ export function registerVideo(server: McpServer): void {
       }, { ...job, onProgress: async (p, message) => job.onProgress?.(5 + p * 0.75, message) });
       await job.onProgress?.(82, 'Encoding video audio');
       if (resolved.true_peak_dbfs !== undefined && resolved.final_lufs === undefined) throw new Error('Set final_lufs when specifying a true-peak ceiling.');
-      if (resolved.final_lufs !== undefined) await masterAudio(mixed, encoded, resolved.final_lufs, resolved.true_peak_dbfs ?? -1.5, job, ['-c:a', 'aac', '-b:a', '192k']);
+      let mode: MasteringMode | undefined;
+      if (resolved.final_lufs !== undefined) mode = await masterAudio(mixed, encoded, resolved.final_lufs, resolved.true_peak_dbfs ?? -1.5, job, ['-c:a', 'aac', '-b:a', '192k']);
       else await tool(ffmpeg, ['-v', 'error', '-nostdin', '-i', mixed, '-c:a', 'aac', '-b:a', '192k', encoded], job);
       const measured = await atomicOutput(output, args.overwrite, async (temporary) => {
         await job.onProgress?.(94, 'Saving synchronized video');
@@ -69,7 +70,7 @@ export function registerVideo(server: McpServer): void {
         return measureAudio(temporary, job);
       }, job);
       await job.onProgress?.(100, 'Video complete');
-      const data = { ...result, ...measured, path: output, video_codec: video.codec_name, video_copied: true, audio_offset_seconds: offset,
+      const data = { ...result, ...measured, ...(mode ? { mastering_mode: mode } : {}), path: output, video_codec: video.codec_name, video_copied: true, audio_offset_seconds: offset,
         ...(args.preset ? { preset: args.preset } : {}),
         ...(resolved.final_lufs !== undefined ? { final_lufs: resolved.final_lufs, true_peak_dbfs: resolved.true_peak_dbfs ?? -1.5,
           mastering_target_met: Math.abs(measured.output_lufs - resolved.final_lufs) <= 0.7 && measured.output_true_peak_dbfs <= (resolved.true_peak_dbfs ?? -1.5) + 0.1 } : {}),
