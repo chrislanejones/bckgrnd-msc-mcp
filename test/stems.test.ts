@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -58,6 +58,8 @@ describe('bckgrnd_render_stems', { timeout: 60_000 }, () => {
     expect(one.loudness).toEqual(mix.loudness);
     expect(readdirSync(one.output_dir).sort()).toEqual(one.stems.map((s) => s.path.split('/').pop()).sort());
     expect(one.stems[0]!.path).toBe(join(dir, 'one', '1 Kick.wav'));
+    // An ordinary folder, not mkdtemp's private one.
+    if (process.platform !== 'win32') expect(statSync(one.output_dir).mode & 0o777).toBe(0o777 & ~process.umask());
     expect(distance(one.stems, join(dir, 'mix.wav'))).toBeLessThan(6.2e-4);
     expect(two.stems.map((s) => s.sha256)).toEqual(one.stems.map((s) => s.sha256));
   });

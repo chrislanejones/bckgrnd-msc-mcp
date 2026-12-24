@@ -1,5 +1,17 @@
 # Change Summary
 
+## Unreleased: 1.1 development (Night 28, 12-24-2026; not release-ready until reviewed)
+
+Not on npm, and not part of the 1.0 candidate. Replaces the stacked drafts once reviewed.
+
+- Synced with `pnpm run resync` from bckgrnd-msc `99a6fc0` (build `284a5f0a`, clean tree). The
+  engine, contracts and library are byte-identical to Night 27's; only the shared runtime changed
+  (a clearer note when a set of stems is turned down).
+- `bckgrnd_render_stems` gives its folder ordinary permissions. It came out readable by its owner
+  only, so another account or a sync program couldn't open it.
+- Sixteen local tools and five hosted, both unchanged. Vitest 125/125; parity 74/74
+  byte-identical; the packed package passes over stdio.
+
 ## Unreleased: 1.1 development (Night 27, 12-22-2026; not release-ready until reviewed)
 
 Stacked on Night 26 below. Not on npm, and not part of the 1.0 candidate.

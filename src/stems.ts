@@ -6,7 +6,7 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, existsSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { chmodSync, createReadStream, existsSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -66,6 +66,8 @@ export async function renderStemFolder(input: StemRenderInput, outputDir: string
     // Checked again: the render took a while, and a rename may replace an empty folder.
     const taken = folderProblem(folder);
     if (taken) throw new Error(taken);
+    // mkdtemp makes a private folder (0700); the finished one is an ordinary folder.
+    chmodSync(temporary, 0o777 & ~process.umask());
     renameSync(temporary, folder);
     return {
       output_dir: folder, stems, silent: meta.silent, frames: meta.frames, sample_rate: meta.sampleRate, seconds: meta.seconds,
