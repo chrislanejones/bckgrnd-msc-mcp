@@ -2,19 +2,31 @@
 
 ## Unreleased: 1.1 development (Night 29, 12-30-2026; not release-ready until reviewed)
 
-On top of Night 28 below. Not on npm, and not part of the 1.0 candidate.
+On top of the review fixes below. Not on npm, and not part of the 1.0 candidate.
 
-- Synced with `node scripts/sync-engine.mjs` from bckgrnd-msc `28cbd36` (build `f88f886b`, clean
-  tree). New engine (`a0e66222…`, was `b8f4a2db…`): the compressor and sidechain work from the first
+- Synced with `node scripts/sync-engine.mjs` from bckgrnd-msc `0b98f27` (build `a92db094`, clean
+  tree). New engine (`f198af93…`, was `38341d8b…`): the compressor and sidechain work from the first
   sample of a render. **Renders of projects that use either have new bytes, mostly in the first
-  73 ms.** All others are byte-identical. An arrangement without sweeps is saved as version 1 again,
-  whatever it was opened as.
+  73 ms.** All others are byte-identical.
 - A server that is stopped while writing removes its hidden `.bckgrnd-` folder on the way out. If it
   is killed outright, the next output to the same place removes it, once its process is gone and it has
   been quiet for ten minutes. Folders left by earlier versions stay; delete them by hand.
 - Tests have 30 s each, not 5. Three audio tests could time out on a busy machine.
-- Sixteen local tools and five hosted, both unchanged. Vitest 133/133; parity 74/74; the packed
+- Sixteen local tools and five hosted, both unchanged. Vitest 135/135; parity 74/74; the packed
   package passes over stdio.
+
+## Unreleased: 1.1 development (review of Nights 23 to 28, 12-30-2026; not release-ready until reviewed)
+
+Not on npm, and not part of the 1.0 candidate.
+
+- Synced with `pnpm run resync` from bckgrnd-msc `d63e6f5` (build `eb1f7ce7`, clean tree). The engine
+  changed (`38341d8b…`): a scene that starts during a sweep, and a sweep that is stopped. The shared
+  runtime says why a loudness target was missed, and its types resolve under Node's rules.
+- `bckgrnd_render_stems` and `bckgrnd_render_arrangement` name the renderer that made the files. With
+  `project_path` they said `project-renderer-1`.
+- `bckgrnd_edit_arrangement` refuses a length that belongs to another kind of event.
+- Mastering reads loudnorm's own report in both passes.
+- Vitest 128/128; parity 74/74 byte-identical; the packed package passes over stdio.
 
 ## Unreleased: 1.1 development (Night 28, 12-24-2026; not release-ready until reviewed)
 

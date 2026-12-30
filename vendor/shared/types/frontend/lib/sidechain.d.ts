@@ -26,14 +26,14 @@ export type SidechainPreset = SettingPreset<Sidechain>;
 /** The engine's `set_sidechain` order. */
 export declare const SIDECHAIN_VECTOR: ("mix" | "enabled" | "thresholdDb" | "ratio" | "attackMs" | "releaseMs" | "kneeDb" | "target" | "amountDb" | "keyHpfHz")[];
 export declare const SIDECHAIN_DEFAULT: Readonly<Sidechain>;
-export declare const SIDECHAIN_SPECS: import("./project-setting").SettingSpec<SidechainValueKey>[];
+export declare const SIDECHAIN_SPECS: import("./project-setting.js").SettingSpec<SidechainValueKey>[];
 export declare const SIDECHAIN_PRESETS: SettingPreset<Sidechain>[];
 export declare const SIDECHAIN_TARGETS: Array<{
     id: SidechainTarget;
     label: string;
     stems: string[];
 }>;
-export declare const sidechainSpec: (id: SidechainValueKey) => import("./project-setting").SettingSpec<SidechainValueKey>;
+export declare const sidechainSpec: (id: SidechainValueKey) => import("./project-setting.js").SettingSpec<SidechainValueKey>;
 /** Read a project's `sidechain` strictly. Mirrors `Sidechain::read()` in PHP. */
 export declare const readSidechain: (raw: unknown) => Sidechain;
 export declare const isDefaultSidechain: (d: Sidechain | undefined) => boolean;

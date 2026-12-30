@@ -9,7 +9,7 @@ import { projectFromTrack, snapshotOf } from '../vendor/shared/runtime.js';
 
 // Night 27: the app's stem export as files. The sums are of the files on disk.
 type Stem = { id: string; path: string; bytes: number; sha256: string; peak_dbfs: number };
-type Result = { isError?: boolean; content: Array<{ text: string }>; structuredContent: { path: string; output_dir: string; stems: Stem[]; silent: string[]; frames: number; trim_db: number; loudness: { integrated_lufs: number; reached?: boolean } } };
+type Result = { isError?: boolean; content: Array<{ text: string }>; structuredContent: { renderer: string; project_id?: string; path: string; output_dir: string; stems: Stem[]; silent: string[]; frames: number; trim_db: number; loudness: { integrated_lufs: number; reached?: boolean } } };
 let dir: string, project: string, cut: string, client: Client;
 const call = async (name: string, args: Record<string, unknown>, options = {}) => (await client.callTool({ name, arguments: args }, undefined, options)) as unknown as Result;
 const good = (r: Result) => { expect(r.isError, r.content[0]!.text).toBeFalsy(); return r.structuredContent; };
@@ -73,6 +73,19 @@ describe('bckgrnd_render_stems', { timeout: 60_000 }, () => {
     expect(r.loudness.integrated_lufs).toBeCloseTo(-20, 1);
     expect(r.loudness.reached).toBe(true);
     expect(distance(r.stems, join(dir, 'arr.wav'))).toBeLessThan(6.2e-4);
+  });
+
+  it('names the renderer that made the files, with a project too', async () => {
+    const mix = good(await call('bckgrnd_render_stems', { project_path: project, seconds: 1, output_dir: join(dir, 'named') }));
+    expect(mix.renderer).toBe('stem-renderer-1+project-renderer-1');
+    expect(mix.project_id).toBeTruthy();
+    const path = join(dir, 'named.json');
+    good(await call('bckgrnd_create_arrangement', { track: 'warehouse', shape: 'intro', length_bars: 4, output_path: path }));
+    const args = { arrangement_path: path, project_path: project };
+    const one = good(await call('bckgrnd_render_arrangement', { ...args, output_path: join(dir, 'named.wav') }));
+    expect(one.renderer).toMatch(/^arrangement-renderer-/);
+    expect(one.project_id).toBe(mix.project_id);
+    expect(good(await call('bckgrnd_render_stems', { ...args, output_dir: join(dir, 'named-arr') })).renderer).toBe(`stem-renderer-1+${one.renderer}`);
   });
 
   it('leaves out a silent stem and names it', async () => {

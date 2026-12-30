@@ -35,7 +35,7 @@ export interface RenderEngine extends StemEngine {
 }
 export declare function applyProject(engine: RenderEngine, snapshot: Snapshot, source: TrackArrangement): void;
 export declare function renderProject(EngineClass: new (rate: number) => RenderEngine, snapshot: Snapshot, source: TrackArrangement, settings: RenderSettings, signal?: AbortSignal, progress?: (percent: number) => void): Promise<{
-    loudness: import("./loudness").LoudnessResult | null;
+    loudness: import("./loudness.js").LoudnessResult | null;
     revision: number;
     seconds: number;
     format: string;
@@ -51,7 +51,7 @@ export declare function renderProject(EngineClass: new (rate: number) => RenderE
 /** One render of the range, times `level`. Without `write` it is only measured. With `stems`
  * (stem-renderer.ts), the engine's lanes go there, frame for frame as the mix. */
 export declare function renderPass(EngineClass: new (rate: number) => RenderEngine, snapshot: Snapshot, source: TrackArrangement, settings: Omit<RenderSettings, 'normalize'>, level: number, write: boolean, signal?: AbortSignal, progress?: (percent: number) => void, stems?: StemWriter): Promise<{
-    measured: import("./loudness").FileLoudness | null;
+    measured: import("./loudness.js").FileLoudness | null;
     wav: Uint8Array<ArrayBuffer>;
     projectId: string;
     revision: number;

@@ -214,6 +214,8 @@ export async function renderArrangementFile(s: Session, a: Arrangement, settings
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(outputPath)) hash.update(chunk as Buffer);
   return {
+    // First: a project's identity names its own renderer, and this file's is the one to report.
+    ...s.identity,
     path: outputPath, sha256: hash.digest('hex'),
     frames: meta.frames, music_frames: meta.musicFrames, tail_frames: meta.tailFrames, sample_rate: meta.sampleRate,
     seconds: meta.seconds, music_seconds: meta.musicFrames / meta.sampleRate, nominal_music_seconds: estimate.musicSeconds,
@@ -221,7 +223,6 @@ export async function renderArrangementFile(s: Session, a: Arrangement, settings
     peak: meta.peak, peak_dbfs: meta.peak > 0 ? Math.round(20 * Math.log10(meta.peak) * 100) / 100 : -Infinity, rms: meta.rms,
     loudness: loudnessOutput(meta.loudness),
     renderer: meta.renderer, slots_from: s.slotsFrom, notes: meta.notes, render_ms: Math.round(performance.now() - started),
-    ...s.identity,
   };
 }
 

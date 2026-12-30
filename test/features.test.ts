@@ -7,7 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { beforeAll, afterAll, expect, it } from 'vitest';
 import { createServer } from '../src/server.js';
-import { durationSeconds, measureAudio, mixUnderVoice } from '../src/mix.js';
+import { durationSeconds, masterAudio, measureAudio, mixUnderVoice } from '../src/mix.js';
 import { probeMedia } from '../src/video.js';
 import { recommendTracks } from '../src/preview.js';
 import { findTrack } from '../src/library.js';
@@ -99,6 +99,17 @@ it('says so when mastering had to move the gain, and stays quiet when it did no 
   expect(loud.mastering_mode).toBe('dynamic');
   const plain = await call('bckgrnd_mix_under_voice', { voice_path: voice, track: 'rain', output_path: join(dir, 'plain-mode.wav') });
   expect(plain).not.toHaveProperty('mastering_mode');
+}, 30_000);
+
+it("reads loudnorm's own report, not text like it in the input's tags", async () => {
+  // ffmpeg prints the input's tags before its report.
+  const tagged = join(dir, 'tagged.wav');
+  const fake = { input_i: '-5.00', input_tp: '-1.00', input_lra: '1.00', input_thresh: '-15.00', output_i: '-5.00', normalization_type: 'dynamic', target_offset: '0.00' };
+  ffmpeg(['-i', voice, '-metadata', `comment=${JSON.stringify(fake)}`, tagged]);
+  const clean = join(dir, 'untagged-master.wav'); const out = join(dir, 'tagged-master.wav');
+  expect(await masterAudio(voice, clean, -30, -1.5)).toBe('linear');
+  expect(await masterAudio(tagged, out, -30, -1.5)).toBe('linear');
+  expect((await measureAudio(out)).output_lufs).toBe((await measureAudio(clean)).output_lufs);
 }, 30_000);
 
 function samples(path: string): Float32Array {

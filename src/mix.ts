@@ -162,13 +162,18 @@ export async function mixUnderVoice(o: MixOptions): Promise<AudioMeasurements & 
  */
 export type MasteringMode = 'linear' | 'dynamic';
 
+/** loudnorm's JSON report. ffmpeg prints it last, after the input's tags, which can hold any text. */
+function loudnormReport(stderr: string): Record<string, string> | null {
+  const json = [...stderr.matchAll(/\{\s*"input_i"[^{}]*\}/g)].at(-1)?.[0];
+  return json ? JSON.parse(json) as Record<string, string> : null;
+}
+
 /** Two-pass normalization of the complete mix, with headroom for lossy encoding. */
 export async function masterAudio(input: string, output: string, target: number, peak: number, job: JobOptions = {}, codec?: string[]): Promise<MasteringMode> {
   const encoding = codec ?? (output.toLowerCase().endsWith('.wav') ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'libmp3lame', '-q:a', '2']);
   const { stderr } = await tool(ffmpeg(), ['-hide_banner', '-nostats', '-nostdin', '-i', input, '-map', '0:a:0', '-af', `loudnorm=I=${target}:TP=${peak}:LRA=50:print_format=json`, '-f', 'null', '-'], job);
-  const json = stderr.match(/\{\s*"input_i"[\s\S]*?\}/)?.[0];
-  if (!json) throw new Error('Could not measure the mix for mastering.');
-  const stats = JSON.parse(json) as Record<string, string>;
+  const stats = loudnormReport(stderr);
+  if (!stats) throw new Error('Could not measure the mix for mastering.');
   for (const key of ['input_i', 'input_tp', 'input_lra', 'input_thresh', 'target_offset']) {
     if (!Number.isFinite(Number(stats[key]))) throw new Error('Cannot master silent or invalid audio.');
   }
@@ -179,9 +184,9 @@ export async function masterAudio(input: string, output: string, target: number,
   for (let attempt = 0; attempt < 3; attempt++) {
     const filter = `loudnorm=I=${normalizationTarget}:TP=${ceiling}:LRA=50:measured_I=${stats.input_i}:measured_TP=${stats.input_tp}:measured_LRA=${stats.input_lra}:measured_thresh=${stats.input_thresh}:offset=${stats.target_offset}:linear=true:print_format=json`;
     const { stderr: report } = await tool(ffmpeg(), ['-hide_banner', '-nostats', '-nostdin', '-y', '-i', input, '-map', '0:a:0', '-af', filter, '-ar', '48000', ...encoding, output], job);
-    const type = report.match(/"normalization_type"\s*:\s*"(linear|dynamic)"/)?.[1];
-    if (!type) throw new Error('Could not read how the mix was mastered.');
-    mode = type as MasteringMode;
+    const type = loudnormReport(report)?.normalization_type;
+    if (type !== 'linear' && type !== 'dynamic') throw new Error('Could not read how the mix was mastered.');
+    mode = type;
     measured = await measureAudio(output, job);
     if (measured.output_true_peak_dbfs <= peak + 0.05 && Math.abs(measured.output_lufs - target) <= 0.3) return mode;
     normalizationTarget = Math.max(-70, Math.min(-5, normalizationTarget + target - measured.output_lufs));

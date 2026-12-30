@@ -98,6 +98,7 @@ export const engine_take_events_into: (a: number, b: number, c: number, d: any) 
 export const engine_take_sidechain_key: (a: number) => number;
 export const engine_take_sidechain_reduction: (a: number) => number;
 export const engine_visual_step: (a: number) => number;
+export const loudnessmeter_finish: (a: number) => void;
 export const loudnessmeter_process: (a: number, b: number, c: number, d: number, e: number) => void;
 export const loudnessmeter_read_into: (a: number, b: number, c: number, d: any) => void;
 export const loudnessmeter_reset: (a: number) => void;

@@ -21,6 +21,8 @@ export type NormalizeSettings = {
 export interface Meter {
     process(left: Float32Array, right: Float32Array): void;
     read_into(out: Float32Array): void;
+    /** The end of a file: count the true peak of its last samples. */
+    finish(): void;
     reset(): void;
     free(): void;
 }
@@ -69,11 +71,14 @@ export declare const LOUDNESS_LIMITS: {
 };
 /** A window's reading: null for none, and for silence. */
 export declare const level: (v: number | undefined) => number | null;
+/** The reading of a finished file. */
 export declare function readMeter(meter: Meter): FileLoudness;
 /** Throws on a target or ceiling outside the contract: nothing is clamped. */
 export declare function checkNormalize(n: NormalizeSettings): NormalizeSettings;
 /** The gain for a render that measured `before`, in dB, by the contract's rule. */
 export declare function normalizeGainDb(before: FileLoudness, n: NormalizeSettings): number;
+/** Why a file missed its target, or null if it didn't. */
+export declare function missNote(before: FileLoudness, after: FileLoudness, n: NormalizeSettings): string | null;
 export declare const lufsText: (v: number) => string;
 export declare const peakText: (v: number) => string;
 /**

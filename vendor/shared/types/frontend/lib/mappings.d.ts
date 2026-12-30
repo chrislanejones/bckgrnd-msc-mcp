@@ -37,6 +37,11 @@ export type Mapping = {
     /** Keyboard step as a fraction of the sweep; Shift divides it by ten. */
     keyStep: number;
 };
+/** Where a key press takes a control: `delta` along its travel, and always to another value.
+    Where the mapping snaps to a step coarser than that (Makeup's 0.5 dB, or a value held at a
+    snap point), one step would land back on the same value, so it keeps going the same way to
+    the next value it can hold, or the end of the range. */
+export declare function keyStepped(mapping: Mapping, value: number, delta: number): number;
 /** The engine's filter curve: position 0..1 to Hz, exponential (Master::filter_freq). */
 export declare function filterHz(open: number): number;
 /**

@@ -1549,6 +1549,7 @@ var limits = (id) => loudness_default.parameters.find((p) => p.id === id);
 var LOUDNESS_LIMITS = { targetLufs: limits("targetLufs"), truePeakDbtp: limits("truePeakDbtp") };
 var level = (v) => v !== void 0 && Number.isFinite(v) && v > loudness_default.silence ? v : null;
 function readMeter(meter) {
+  meter.finish();
   const out = new Float32Array(LOUDNESS_READING_LENGTH);
   meter.read_into(out);
   return { integratedLufs: level(out[2]), truePeakDbtp: level(out[3]) };
@@ -1565,6 +1566,14 @@ function normalizeGainDb(before, n) {
   const gain = Math.min(n.targetLufs - before.integratedLufs, n.truePeakDbtp - before.truePeakDbtp);
   return Math.floor(gain * 100) / 100;
 }
+function missNote(before, after, n) {
+  if (after.integratedLufs === null || before.integratedLufs === null || before.truePeakDbtp === null) return "Too quiet or too short to measure, so the level was left as mixed.";
+  if (Math.abs(after.integratedLufs - n.targetLufs) <= loudness_default.toleranceLu) return null;
+  if (n.truePeakDbtp - before.truePeakDbtp < n.targetLufs - before.integratedLufs) {
+    return `Held at ${lufsText(after.integratedLufs)} by the ${peakText(n.truePeakDbtp)} ceiling; ${lufsText(n.targetLufs)} would need limiting.`;
+  }
+  return `Measures ${lufsText(after.integratedLufs)}, not ${lufsText(n.targetLufs)}: with the level changed, a different part of the quiet passages counts.`;
+}
 var lufsText = (v) => `${signed(v)} LUFS`;
 var peakText = (v) => `${signed(v)} dBTP`;
 var signed = (v) => Math.abs(v) < 0.05 ? "0.0" : `${v < 0 ? "\u2212" : "+"}${Math.abs(v).toFixed(1)}`;
@@ -1579,9 +1588,8 @@ async function withLoudness(normalize, progress, pass) {
   const gainDb = normalizeGainDb(before, n);
   const { measured, ...result } = await pass(10 ** (gainDb / 20), true, (p) => progress?.(50 + Math.floor(p / 2)));
   const after = measured;
-  const reached = after.integratedLufs !== null && Math.abs(after.integratedLufs - n.targetLufs) <= loudness_default.toleranceLu;
-  const note = reached ? null : after.integratedLufs === null ? "Too quiet or too short to measure, so the level was left as mixed." : `Held at ${lufsText(after.integratedLufs)} by the ${peakText(n.truePeakDbtp)} ceiling; ${lufsText(n.targetLufs)} would need limiting.`;
-  return { result, loudness: { ...after, normalize: { ...n, gainDb, before, reached, note } } };
+  const note = missNote(before, after, n);
+  return { result, loudness: { ...after, normalize: { ...n, gainDb, before, reached: note === null, note } } };
 }
 
 // contracts/stems.json
@@ -4097,13 +4105,12 @@ async function renderStems(EngineClass, input, opts) {
     }
   });
   if (trimDb && loudness?.normalize) {
-    loudness.normalize = {
-      ...loudness.normalize,
-      gainDb: Math.round((loudness.normalize.gainDb + trimDb) * 100) / 100,
-      reached: false,
-      // The ceiling may have held the mix short already: say that too, and the whole shortfall.
-      note: loudness.integratedLufs === null ? loudness.normalize.note : `${loudness.normalize.gainDb < loudness.normalize.targetLufs - (loudness.normalize.before.integratedLufs ?? 0) - 0.02 ? `Held by the ${peakText(loudness.normalize.truePeakDbtp)} ceiling, then turned down` : "Turned down"} ${(-trimDb).toFixed(1)} dB so that no stem clips: ${(loudness.normalize.targetLufs - loudness.integratedLufs).toFixed(1)} LU under the target.`
-    };
+    const n = loudness.normalize;
+    n.gainDb = Math.round((n.gainDb + trimDb) * 100) / 100;
+    if (!n.reached && loudness.integratedLufs !== null) {
+      const held = n.gainDb - trimDb < n.targetLufs - (n.before.integratedLufs ?? 0) - 0.02;
+      n.note = `${held ? `Held by the ${peakText(n.truePeakDbtp)} ceiling, then turned down` : "Turned down"} ${(-trimDb).toFixed(1)} dB so that no stem clips: ${(n.targetLufs - loudness.integratedLufs).toFixed(1)} LU under the target.`;
+    }
   }
   const bytes = WAV_HEADER_BYTES + result.frames * STEM_BYTES_PER_FRAME;
   const lanes = STEM_LANES.map((l, lane) => ({ lane, ...l, peak: peaks[lane] }));
