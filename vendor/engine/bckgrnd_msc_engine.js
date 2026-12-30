@@ -840,6 +840,7 @@ export class Engine {
      * (`contracts/dynamics.json` `vector`). Returns false, changing nothing, unless all
      * eight are finite and in range. Project-global: kept across track loads, scenes,
      * builds, Stop and Panic. Stop and Panic clear its detector, not its setting.
+     * Before the engine's first sample it applies at once, with no fade.
      * @param {Float32Array} values
      * @returns {boolean}
      */

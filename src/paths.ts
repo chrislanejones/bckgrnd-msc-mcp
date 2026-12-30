@@ -6,10 +6,11 @@
  * so relative paths are refused rather than guessed at.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync, renameSync, linkSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, linkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join } from 'node:path';
 import type { JobOptions } from './jobs.js';
+import { makeScratch, removeScratch } from './scratch.js';
 
 /** Build beside the destination, then publish atomically without a check/write race. */
 export async function atomicOutput<T>(path: string, overwrite: boolean, work: (temporary: string) => Promise<T>, job: JobOptions = {}): Promise<T> {
@@ -17,7 +18,7 @@ export async function atomicOutput<T>(path: string, overwrite: boolean, work: (t
   // A backstop for callers that skip outputProblem: say it plainly, not ENOENT … mkdtemp.
   const folder = missingFolder(path);
   if (folder) throw new Error(folder);
-  const dir = mkdtempSync(join(dirname(path), '.bckgrnd-'));
+  const dir = makeScratch(dirname(path));
   try {
     const temporary = join(dir, basename(path));
     const result = await work(temporary);
@@ -25,7 +26,7 @@ export async function atomicOutput<T>(path: string, overwrite: boolean, work: (t
     if (overwrite) renameSync(temporary, path);
     else linkSync(temporary, path);
     return result;
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
 }
 
 /** The message for an output path whose folder doesn't exist, or null. Never creates it. */

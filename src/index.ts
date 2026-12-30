@@ -6,6 +6,7 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createServer, VERSION } from './server.js';
 import { checkSetup } from './doctor.js';
+import { removeScratchOnExit } from './scratch.js';
 
 async function main(): Promise<void> {
   if (process.argv.includes('--check') || process.argv.includes('doctor')) {
@@ -19,6 +20,7 @@ async function main(): Promise<void> {
     console.log('bckgrnd-msc-mcp: stdio MCP server. Use --check (or doctor) to check setup, --version to show version.');
     return;
   }
+  removeScratchOnExit();
   await createServer().connect(new StdioServerTransport());
   // stdout is the protocol channel; anything human-readable goes to stderr.
   console.error(`bckgrnd-msc-mcp ${VERSION} on stdio`);
