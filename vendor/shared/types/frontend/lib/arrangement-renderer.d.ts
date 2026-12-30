@@ -165,7 +165,7 @@ export declare const ARRANGEMENT_HELD_FRAMES: (rate: number) => number;
 /** One render of the arrangement, times `level`. With `stems` (stem-renderer.ts), the
  * engine's lanes go there, frame for frame as the mix. */
 export declare function renderPass(EngineClass: new (rate: number) => ArrangementEngine, input: ArrangementRenderInput, settings: ArrangementRenderSettings, level: number, opts: ArrangementRenderOptions, stems?: StemWriter): Promise<{
-    measured: import("./loudness").FileLoudness | null;
+    measured: import("./loudness.js").FileLoudness | null;
     header: Uint8Array<ArrayBufferLike>;
     chunks: Uint8Array<ArrayBufferLike>[];
     frames: number;

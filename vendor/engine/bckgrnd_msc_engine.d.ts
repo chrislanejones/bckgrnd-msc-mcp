@@ -598,14 +598,17 @@ export class LoudnessMeter {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * Measure one block. The slices are read, never written.
-     */
-    process(left: Float32Array, right: Float32Array): void;
-    /**
      * Momentary, short-term and integrated LUFS, the true peak in dBTP and the seconds
      * measured. NaN is "no reading yet" (a window not filled, nothing over the gate);
      * `SILENCE` is a measured silence.
+     * The end of a file: include what its last samples still do to the true peak, as if
+     * silence followed. The time, the windows and the integrated reading don't move.
      */
+    finish(): void;
+    /**
+     * Measure one block. The slices are read, never written.
+     */
+    process(left: Float32Array, right: Float32Array): void;
     read_into(out: Float32Array): void;
     /**
      * Start again, as new.
@@ -714,6 +717,7 @@ export interface InitOutput {
     readonly engine_take_sidechain_key: (a: number) => number;
     readonly engine_take_sidechain_reduction: (a: number) => number;
     readonly engine_visual_step: (a: number) => number;
+    readonly loudnessmeter_finish: (a: number) => void;
     readonly loudnessmeter_process: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly loudnessmeter_read_into: (a: number, b: number, c: number, d: any) => void;
     readonly loudnessmeter_reset: (a: number) => void;

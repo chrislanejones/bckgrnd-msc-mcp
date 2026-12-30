@@ -1,5 +1,18 @@
 # Change Summary
 
+## Unreleased: 1.1 development (review of Nights 23 to 28, 12-30-2026; not release-ready until reviewed)
+
+Not on npm, and not part of the 1.0 candidate.
+
+- Synced with `pnpm run resync` from bckgrnd-msc `d63e6f5` (build `eb1f7ce7`, clean tree). The engine
+  changed (`38341d8b…`): a scene that starts during a sweep, and a sweep that is stopped. The shared
+  runtime says why a loudness target was missed, and its types resolve under Node's rules.
+- `bckgrnd_render_stems` and `bckgrnd_render_arrangement` name the renderer that made the files. With
+  `project_path` they said `project-renderer-1`.
+- `bckgrnd_edit_arrangement` refuses a length that belongs to another kind of event.
+- Mastering reads loudnorm's own report in both passes.
+- Vitest 128/128; parity 74/74 byte-identical; the packed package passes over stdio.
+
 ## Unreleased: 1.1 development (Night 28, 12-24-2026; not release-ready until reviewed)
 
 Not on npm, and not part of the 1.0 candidate. Replaces the stacked drafts once reviewed.

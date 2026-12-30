@@ -1140,6 +1140,16 @@ export class LoudnessMeter {
         wasm.__wbg_loudnessmeter_free(ptr, 0);
     }
     /**
+     * Momentary, short-term and integrated LUFS, the true peak in dBTP and the seconds
+     * measured. NaN is "no reading yet" (a window not filled, nothing over the gate);
+     * `SILENCE` is a measured silence.
+     * The end of a file: include what its last samples still do to the true peak, as if
+     * silence followed. The time, the windows and the integrated reading don't move.
+     */
+    finish() {
+        wasm.loudnessmeter_finish(this.__wbg_ptr);
+    }
+    /**
      * Measure one block. The slices are read, never written.
      * @param {Float32Array} left
      * @param {Float32Array} right
@@ -1152,9 +1162,6 @@ export class LoudnessMeter {
         wasm.loudnessmeter_process(this.__wbg_ptr, ptr0, len0, ptr1, len1);
     }
     /**
-     * Momentary, short-term and integrated LUFS, the true peak in dBTP and the seconds
-     * measured. NaN is "no reading yet" (a window not filled, nothing over the gate);
-     * `SILENCE` is a measured silence.
      * @param {Float32Array} out
      */
     read_into(out) {
