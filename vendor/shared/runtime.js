@@ -3090,7 +3090,7 @@ function arrangementFilename(track, when = /* @__PURE__ */ new Date()) {
   return `bckgrnd-arrangement-${id}-${stamp}.json`;
 }
 function exportArrangement(a, when = /* @__PURE__ */ new Date()) {
-  return { filename: arrangementFilename(a.track, when), json: `${JSON.stringify(a, null, 2)}
+  return { filename: arrangementFilename(a.track, when), json: `${JSON.stringify({ ...a, version: versionFor(a.events) }, null, 2)}
 ` };
 }
 var validateArrangementShape = schemaValidator(arrangement_default);
