@@ -53,7 +53,7 @@ const hasFfmpeg = (() => {
 })();
 
 describe('the tool list', () => {
-  it('offers the fifteen tools', async () => {
+  it('offers the sixteen tools', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       'bckgrnd_beat_map',
@@ -68,6 +68,7 @@ describe('the tool list', () => {
       'bckgrnd_preview_tracks',
       'bckgrnd_render_arrangement',
       'bckgrnd_render_project',
+      'bckgrnd_render_stems',
       'bckgrnd_render_track',
       'bckgrnd_validate_arrangement',
       'bckgrnd_validate_project',
@@ -253,19 +254,19 @@ describe.skipIf(!hasFfmpeg)('bckgrnd_mix_under_voice', () => {
 });
 
 describe('bckgrnd_validate_project', () => {
-  it('names the versions it reads and reports a migrated v3 file as stored v3, read v5', async () => {
+  it('names the versions it reads and reports a migrated v3 file as stored v3, read v7', async () => {
     const { tools } = await client.listTools();
-    expect(tools.find((t) => t.name === 'bckgrnd_validate_project')?.description).toContain('versions 1-5');
+    expect(tools.find((t) => t.name === 'bckgrnd_validate_project')?.description).toContain('versions 1-7');
     const project = new URL('./fixtures/project-v3.bckgrnd.json', import.meta.url).pathname;
     const { isError, data } = await call('bckgrnd_validate_project', { project_path: decodeURIComponent(project) });
     expect(isError).toBe(false);
-    expect(data).toMatchObject({ valid: true, schema_version: 5, stored_schema_version: 3, warnings: [] });
+    expect(data).toMatchObject({ valid: true, schema_version: 7, stored_schema_version: 3, warnings: [] });
   });
 
-  it('refuses a v6 project by name', async () => {
-    const project = decodeURIComponent(new URL('./fixtures/project-v6.bckgrnd.json', import.meta.url).pathname);
+  it('refuses a v8 project by name', async () => {
+    const project = decodeURIComponent(new URL('./fixtures/project-v8.bckgrnd.json', import.meta.url).pathname);
     const { isError, text } = await call('bckgrnd_validate_project', { project_path: project });
     expect(isError).toBe(true);
-    expect(text).toContain('Project version 6 is newer than this app understands (5)');
+    expect(text).toContain('Project version 8 is newer than this app understands (7)');
   });
 });

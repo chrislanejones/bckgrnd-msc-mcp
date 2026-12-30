@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { readSnapshot, canonical, resolvedArrangement, RENDERER_VERSION, type TrackArrangement, type TrackSummary, type RenderSettings, type renderProject } from '../vendor/shared/runtime.js';
 import { atomicOutput, defaultOutDir, outputProblem } from './paths.js';
 import { toolJob, type JobOptions } from './jobs.js';
+import { loudnessOutput, normalizeOf, normalizeShape } from './settings.js';
 
 const vendor = new URL('../vendor/', import.meta.url);
 const sha = (s: string | Uint8Array) => createHash('sha256').update(s).digest('hex');
@@ -41,7 +42,7 @@ export async function loadProject(projectPath: string) {
   const library = JSON.parse(readFileSync(new URL('library/index.json', vendor), 'utf8')) as { tracks: TrackSummary[] };
   let source: TrackArrangement | undefined;
   const raw: unknown = JSON.parse(readFileSync(projectPath, 'utf8'));
-  // The shared runtime reads v1-v5 exactly as the app does (older versions migrate
+  // The shared runtime reads v1-v7 exactly as the app does (older versions migrate
   // in memory, v3 scenes gain crash: false) and refuses anything newer. The file
   // itself is never rewritten.
   const snapshot = await readSnapshot(raw, library.tracks, async (id) => {
@@ -87,7 +88,7 @@ export async function renderSavedProject(project: LoadedProject, settings: Rende
     });
     job.signal?.throwIfAborted(); writeFileSync(temporary, result.wav);
     return { ...project.identity, path: outputPath, seconds: result.seconds, frames: result.frames, sample_rate: result.sampleRate,
-      format: result.format, peak: result.peak, rms: result.rms, render_ms: Math.round(performance.now() - started),
+      format: result.format, peak: result.peak, rms: result.rms, loudness: loudnessOutput(result.loudness), render_ms: Math.round(performance.now() - started),
       settings, warnings: [...project.identity.warnings, ...result.warnings] };
   }, job);
 }
@@ -108,18 +109,19 @@ export function registerProjects(server: McpServer) {
   });
   server.registerTool('bckgrnd_render_project', {
     title: 'Render the saved project revision to WAV',
-    description: 'Render accepted notes, explicit empty lanes, mix and sustained effects using the shared browser/desktop renderer. Does not launch stored scenes (so a scene crash accent never plays) or apply stock-track cuts/evolving arrangements. Range, fades and tail are explicit; no ffmpeg is needed. Output is atomic and cancelled renders publish no partial file.',
+    description: 'Render accepted notes, explicit empty lanes, mix and sustained effects using the shared browser/desktop renderer. Does not launch stored scenes (so a scene crash accent never plays) or apply stock-track cuts/evolving arrangements. Range, fades and tail are explicit; no ffmpeg is needed. Reports the file\'s loudness, and can normalize it (normalize_lufs). Output is atomic and cancelled renders publish no partial file.',
     inputSchema: {
       project_path: z.string().min(1), seconds: z.number().positive().max(600), start_seconds: z.number().min(0).max(600).default(0),
       fade_in_seconds: z.number().min(0).max(600).default(0), fade_out_seconds: z.number().min(0).max(600).default(0.02),
       tail_seconds: z.number().min(0).max(30).default(0), sample_rate: z.union([z.literal(44100), z.literal(48000)]).default(48000),
+      ...normalizeShape,
       output_path: z.string().optional(), overwrite: z.boolean().default(false),
     }, annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   }, async (args, extra) => {
     try {
       const project = await loadProject(args.project_path);
       const result = await renderSavedProject(project, { startSeconds: args.start_seconds, seconds: args.seconds, fadeInSeconds: args.fade_in_seconds,
-        fadeOutSeconds: args.fade_out_seconds, tailSeconds: args.tail_seconds, sampleRate: args.sample_rate },
+        fadeOutSeconds: args.fade_out_seconds, tailSeconds: args.tail_seconds, sampleRate: args.sample_rate, normalize: normalizeOf(args) },
       args.output_path ?? join(defaultOutDir(), `project-r${project.snapshot.revision}-${randomUUID()}.wav`), args.overwrite, toolJob(extra));
       return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result };
     } catch (e) { return { isError: true, content: [{ type: 'text', text: (e as Error).message }] }; }

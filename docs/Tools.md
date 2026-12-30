@@ -1,6 +1,6 @@
 # Tools
 
-Fifteen local tools. The hosted server exposes five of them (list, render, mix, preview
+Sixteen local tools. The hosted server exposes five of them (list, render, mix, preview
 and beat map) with upload/audio schemas instead of paths; see [Vercel hosting](Vercel.md).
 
 | Tool | Local | Hosted | Since |
@@ -20,6 +20,7 @@ and beat map) with upload/audio schemas instead of paths; see [Vercel hosting](V
 | `bckgrnd_inspect_arrangement` | yes | no | 1.0.0 |
 | `bckgrnd_edit_arrangement` | yes | no | 1.0.0 |
 | `bckgrnd_render_arrangement` | yes | no | 1.0.0 |
+| `bckgrnd_render_stems` | yes | no | 1.1.0 (in development) |
 
 All paths are absolute. The server is started from a folder nobody
 picked, so a relative path would land somewhere surprising, and it refuses them
@@ -85,7 +86,8 @@ Give exactly one of `track` or `music_path`, directly or through a saved preset.
 | `output_path` | string | next to the voice | Must end in `.mp3` or `.wav` |
 | `overwrite` | boolean | `false` | Replace `output_path` if it exists |
 
-Returns `{ path, voice_seconds, total_seconds, music, music_db, loudness_lufs, voice_lufs, music_lufs, voice_gain_db, music_gain_db, duck, ducking, arrangement, cut, lead_in_seconds, tail_seconds, output_lufs, output_true_peak_dbfs }`. When applicable, also returns `preset`, `final_lufs`, `true_peak_dbfs` and `mastering_target_met`.
+Returns `{ path, voice_seconds, total_seconds, music, music_db, loudness_lufs, voice_lufs, music_lufs, voice_gain_db, music_gain_db, duck, ducking, arrangement, cut, lead_in_seconds, tail_seconds, output_lufs, output_true_peak_dbfs }`. When applicable, also returns `preset`, `final_lufs`, `true_peak_dbfs`, `mastering_target_met` and `mastering_mode`
+(`linear` or `dynamic`; [Levels](Levels.md#optional-final-mastering)).
 
 The default output is `<voice name>.with-<track>.mp3` in the voice file's folder.
 `voice_lufs` and `music_lufs` are what was measured before anything was turned up
@@ -161,7 +163,7 @@ server actually registers.
 | `app_commit`, `build_id`, `bundle_dirty` | `SOURCE.json` | `8def751…`, `34f3249c…`, false |
 | `track_count`, `sections` | `library/index.json` | 20; EDM 6, Hip-hop 2, Lofi 6, Breaks 6 |
 | `stem_count`, `stems` | `contracts/parameters.json` | 8 |
-| `tools` | the registered tools | the fifteen above |
+| `tools` | the registered tools | the sixteen above |
 
 `capabilities` is a flag per feature. A flag is true only when a registered tool
 or argument provides it, so a future release that adds the argument turns it on
@@ -177,6 +179,7 @@ without anyone editing a list.
 | `scheduled_scene_launches` | false | a `scene_launches` argument |
 | `fill_style_rendering` | false | a `fill_style` argument |
 | `arrangement_rendering` | **true** | `bckgrnd_render_arrangement` |
+| `stem_rendering` | **true** from 1.1.0 | `bckgrnd_render_stems` |
 | `arrangement_editing` | **true** | `bckgrnd_create_arrangement` or `bckgrnd_edit_arrangement` |
 
 `engine_features` lists what the engine and contracts contain: the 17 mix and
@@ -184,7 +187,7 @@ effect `parameters`, the per-stem `stem_parameters` (volume, send, muted, solo),
 the four `scene_slots`, the nine `pattern_lanes`, the four `fill_styles`
 (classic, simple, busy, syncopated), the four one-beat `beat_fill_styles` and
 `performance_take_version`, the version of the app's standalone take file (2),
-`arrangement_version`, the version of the app's working arrangement document (1),
+`arrangement_version`, the version of the app's working arrangement document it reads up to (2; without sweeps a document is 1),
 and `arrangement_offline_render`, whether the vendored engine can render one to a
 WAV (true from the Night 14 bundle). A take or an arrangement is never part of a
 project, and no tool reads either yet. **Listed there does not mean a tool accepts
@@ -256,9 +259,10 @@ name and warnings. It never changes the file.
 `bckgrnd_render_project` accepts `project_path`, required `seconds` (0–600),
 `start_seconds` (0–600), `fade_in_seconds` (default 0), `fade_out_seconds` (0.02),
 `tail_seconds` (0–30), `sample_rate` (44100 or 48000, default 48000), optional
+`normalize_lufs` and `normalize_true_peak_dbtp` ([Levels](Levels.md#loudness-of-project-and-arrangement-renders)),
 `output_path` and `overwrite` (false). Fades must fit within the musical range.
 Output is atomic PCM16 stereo WAV; cancellation publishes no partial file. Results
-include path, revision/build identity, frames, duration, peak/RMS and render time.
+include path, revision/build identity, frames, duration, peak/RMS, loudness and render time.
 Malformed patterns, unknown formats/versions and missing dependencies fail first.
 
 Project versions come from the vendored contract (`contracts/project.schema.json`),
@@ -341,11 +345,18 @@ Positions are `{ bar, beat?, sixteenth? }` (1-based) or `{ step }` (sixteenths f
 
 | Operation | Fields |
 |---|---|
-| `insert` | `kind` (`scene`, `fill`, `rise`, `repeat`), `at`; scene: `slot`, `crash`; fill: `style`, `fill_length`, `into`, `crash`; rise: `slot`, `bars`, `with_fill`, `crash`; repeat: `division`, `repeat_steps` |
+| `insert` | `kind` (`scene`, `fill`, `rise`, `repeat`, `sweep`), `at`; scene: `slot`, `crash`; fill: `style`, `fill_length`, `into`, `crash`; rise: `slot`, `bars`, `with_fill`, `crash`; repeat: `division`, `repeat_steps`; sweep: `target`, `to`, `from`, `sweep_steps` |
 | `move` | `id`, `at` |
 | `remove`, `duplicate` | `id` |
-| `update` | `id`, `set`: any of `at`, `slot`, `crash`, `style`, `fill_length`, `repeat_steps`, `into` (null makes a plain fill), `bars`, `with_fill`, `division` |
+| `update` | `id`, `set`: any of `at`, `slot`, `crash`, `style`, `fill_length`, `repeat_steps`, `into` (null makes a plain fill), `bars`, `with_fill`, `division`, `target`, `to`, `from` (null starts from where the control is), `sweep_steps` |
 | `set_length` | `bars` (1–1024; not shorter than an event's end or landing) |
+
+A **sweep** (1.1 development) moves one control in a straight line and leaves it there. `target` is
+an effect (`fx.filter`, `fx.filterQ`, `fx.low`, `fx.mid`, `fx.high`, `fx.echoFeedback`,
+`fx.echoReturn`, `fx.reverbMix`, `fx.reverbDecay`, `fx.width`, `fx.stereo`) or a stem's
+`<stem>.volume` or `<stem>.send`. Values are the control's own units. One control does one sweep at
+a time, and none can sit under a Rise. A document with a sweep is arrangement version 2, which app
+1.0 refuses to open; without one it stays version 1.
 
 Returns `{ path, arrangement, applied: [{ op, id? }], events, timeline, conflicts }`.
 
@@ -355,8 +366,33 @@ Returns `{ path, arrangement, applied: [{ op, id? }], events, timeline, conflict
 |---|---|---|---|
 | `sample_rate` | 44100 or 48000 | 48000 | The WAV's rate |
 | `tail` | boolean | true | Exactly 2 s of effect tail after the music |
+| `normalize_lufs`, `normalize_true_peak_dbtp` | number | off, -1 | Normalize with one gain, as the app's export does ([Levels](Levels.md#loudness-of-project-and-arrangement-renders)) |
 | `output_path`, `overwrite` | string, boolean | new file, false | Where the `.wav` goes |
 
-Returns `{ path, sha256, frames, music_frames, tail_frames, sample_rate, seconds, music_seconds, nominal_music_seconds, bytes, length_bars, bpm, format, peak, peak_dbfs, rms, renderer, slots_from, notes, render_ms, app_commit, build_id, warnings }`.
+Returns `{ path, sha256, frames, music_frames, tail_frames, sample_rate, seconds, music_seconds, nominal_music_seconds, bytes, length_bars, bpm, format, peak, peak_dbfs, rms, loudness, renderer, slots_from, notes, render_ms, app_commit, build_id, warnings }`.
 Reports progress; cancellation publishes nothing.
+
+## `bckgrnd_render_stems`
+
+New in 1.1 development. A saved project or an arrangement as separate files, one 24-bit stereo WAV
+per stem, for another music program. It uses the app's own stem export.
+
+| Argument | Type | Default | What it does |
+|---|---|---|---|
+| `project_path` | string | | Alone: that project's mix |
+| `arrangement` or `arrangement_path` | object, string | | An arrangement instead. `track` or `project_path` then choose its scenes |
+| `seconds`, `start_seconds`, `fade_in_seconds`, `fade_out_seconds`, `tail_seconds` | number | 64 beats, 0, 0, 0.02, 0 | Project mix only |
+| `tail` | boolean | true | Arrangement only: 2 s of effect tail |
+| `sample_rate` | 44100 or 48000 | 48000 | Every file's rate |
+| `normalize_lufs`, `normalize_true_peak_dbtp` | number | off, -1 | Measured on the mix; every stem gets the same one gain |
+| `output_dir` | string | new folder | A folder that doesn't exist yet. It is made whole or not at all, and never replaces one |
+
+- Every file starts on the same sample and has the same length. Together they are the mix, with its
+  echo, room and master processing.
+- `9 Transitions.wav` holds rises and crashes, which belong to no stem.
+- A stem that is silent throughout gets no file and is listed in `silent`.
+- `trim_db` is how far all of them were turned down so that none clips: 0 when none would.
+- Up to ten minutes of music.
+
+Returns `{ output_dir, stems: [{ id, name, path, bytes, sha256, peak_dbfs }], silent, frames, sample_rate, seconds, format, trim_db, loudness, renderer, notes, render_ms, app_commit, build_id }`.
 

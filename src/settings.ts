@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LOUDNESS_LIMITS, type LoudnessResult, type NormalizeSettings } from '../vendor/shared/runtime.js';
 import { STEMS } from './library.js';
 
 export const duckingSchema = z.enum(['subtle', 'normal', 'strong']);
@@ -34,5 +35,36 @@ export function withDefaults(settings: MixSettings) {
     music_db: -14, loudness_lufs: -16, duck: true, ducking: 'normal' as const,
     lead_in_seconds: 2, tail_seconds: 3, arrangement: 'loop' as const,
     ...defined,
+  };
+}
+
+/**
+ * The app's export normalization (its contracts/loudness.json), for WAV renders of a
+ * project or an arrangement. Not the narration mix's final_lufs, which is ffmpeg's.
+ */
+const { targetLufs: TARGET, truePeakDbtp: CEILING } = LOUDNESS_LIMITS;
+export const normalizeShape = {
+  normalize_lufs: z.number().min(TARGET.min).max(TARGET.max).optional().describe('Bring the file to this integrated loudness with one constant gain (never a limiter), as the app\'s export does: -14 streaming, -16 podcast, -23 broadcast. Held lower if the true-peak ceiling is in the way; loudness.reached and loudness.note say so. Omit to render as mixed'),
+  normalize_true_peak_dbtp: z.number().min(CEILING.min).max(CEILING.max).optional().describe(`True-peak ceiling for normalize_lufs, default ${CEILING.default} dBTP`),
+};
+export function normalizeOf(args: { normalize_lufs?: number; normalize_true_peak_dbtp?: number }): NormalizeSettings | null {
+  if (args.normalize_lufs === undefined) {
+    if (args.normalize_true_peak_dbtp !== undefined) throw new Error('Set normalize_lufs when specifying normalize_true_peak_dbtp.');
+    return null;
+  }
+  return { targetLufs: args.normalize_lufs, truePeakDbtp: args.normalize_true_peak_dbtp ?? CEILING.default };
+}
+
+/** What a rendered file measures, on the engine's own meter. */
+export function loudnessOutput(l: LoudnessResult | null) {
+  if (!l) return null;
+  const round = (v: number | null) => (v === null ? null : Math.round(v * 100) / 100);
+  return {
+    integrated_lufs: round(l.integratedLufs), true_peak_dbtp: round(l.truePeakDbtp),
+    ...(l.normalize ? {
+      target_lufs: l.normalize.targetLufs, ceiling_dbtp: l.normalize.truePeakDbtp, gain_db: l.normalize.gainDb,
+      before_lufs: round(l.normalize.before.integratedLufs), before_true_peak_dbtp: round(l.normalize.before.truePeakDbtp),
+      reached: l.normalize.reached, note: l.normalize.note,
+    } : {}),
   };
 }

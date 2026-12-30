@@ -8,6 +8,7 @@ Local (stdio) server only; the hosted server is unchanged.
 A working arrangement (`vendor/contracts/arrangement.json`, app ADR-028) says which scene
 slot plays when, and the fills (bar or beat, four styles, Fill into), Rises (2/4/8 bars,
 optional fill) and Beat Repeats between them, on a 16-step bar grid that never wraps.
+In 1.1 development it can also hold **sweeps**: one control moving over time (version 2, app ADR-040).
 The app plays it with a compiled cue program on the engine's clock (app ADR-030) and
 renders it offline with the same player (app ADR-033).
 

@@ -8,6 +8,7 @@ import { registerPresets } from './presets.js';
 import { registerDoctor } from './doctor.js';
 import { registerBeatMap } from './beats.js';
 import { registerArrangements } from './arrangements.js';
+import { registerStems } from './stems.js';
 
 export const VERSION = (
   JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
@@ -23,5 +24,6 @@ export function createServer(): McpServer {
   registerDoctor(server);
   registerBeatMap(server);
   registerArrangements(server);
+  registerStems(server);
   return server;
 }

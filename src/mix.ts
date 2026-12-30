@@ -136,9 +136,10 @@ export function mixGraph(o: GraphOptions): string {
   ].join(';');
 }
 
-export async function mixUnderVoice(o: MixOptions): Promise<AudioMeasurements> {
+export async function mixUnderVoice(o: MixOptions): Promise<AudioMeasurements & { mastering_mode?: MasteringMode }> {
   if ([o.voicePath, o.musicPath].some((p) => resolve(p) === resolve(o.outputPath))) throw new Error('Output must differ from input files.');
   return atomicOutput(o.outputPath, o.overwrite, async (temporary) => {
+    let mastering_mode: MasteringMode | undefined;
     if (o.finalLufs === undefined) await mixToFile({ ...o, outputPath: temporary });
     else {
       const scratch = mkdtempSync(join(tmpdir(), 'bckgrnd-master-'));
@@ -146,36 +147,53 @@ export async function mixUnderVoice(o: MixOptions): Promise<AudioMeasurements> {
         const raw = join(scratch, 'mix.wav');
         await mixToFile({ ...o, outputPath: raw });
         await o.onProgress?.(85, 'Mastering finished mix');
-        await masterAudio(raw, temporary, o.finalLufs, o.truePeakDbfs ?? -1.5, o);
+        mastering_mode = await masterAudio(raw, temporary, o.finalLufs, o.truePeakDbfs ?? -1.5, o);
       } finally { rmSync(scratch, { recursive: true, force: true }); }
     }
     await o.onProgress?.(90, 'Measuring finished audio');
-    return measureAudio(temporary, o);
+    return { ...await measureAudio(temporary, o), ...(mastering_mode ? { mastering_mode } : {}) };
   }, o);
 }
 
+/**
+ * How ffmpeg's loudnorm got there. `linear` is one gain over the whole mix. When that gain
+ * would pass the peak ceiling it switches to `dynamic` on its own, whatever `linear=true`
+ * asks: the gain then moves over time, with a limiter, which changes the mix's dynamics.
+ */
+export type MasteringMode = 'linear' | 'dynamic';
+
+/** loudnorm's JSON report. ffmpeg prints it last, after the input's tags, which can hold any text. */
+function loudnormReport(stderr: string): Record<string, string> | null {
+  const json = [...stderr.matchAll(/\{\s*"input_i"[^{}]*\}/g)].at(-1)?.[0];
+  return json ? JSON.parse(json) as Record<string, string> : null;
+}
+
 /** Two-pass normalization of the complete mix, with headroom for lossy encoding. */
-export async function masterAudio(input: string, output: string, target: number, peak: number, job: JobOptions = {}, codec?: string[]): Promise<void> {
+export async function masterAudio(input: string, output: string, target: number, peak: number, job: JobOptions = {}, codec?: string[]): Promise<MasteringMode> {
   const encoding = codec ?? (output.toLowerCase().endsWith('.wav') ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'libmp3lame', '-q:a', '2']);
   const { stderr } = await tool(ffmpeg(), ['-hide_banner', '-nostats', '-nostdin', '-i', input, '-map', '0:a:0', '-af', `loudnorm=I=${target}:TP=${peak}:LRA=50:print_format=json`, '-f', 'null', '-'], job);
-  const json = stderr.match(/\{\s*"input_i"[\s\S]*?\}/)?.[0];
-  if (!json) throw new Error('Could not measure the mix for mastering.');
-  const stats = JSON.parse(json) as Record<string, string>;
+  const stats = loudnormReport(stderr);
+  if (!stats) throw new Error('Could not measure the mix for mastering.');
   for (const key of ['input_i', 'input_tp', 'input_lra', 'input_thresh', 'target_offset']) {
     if (!Number.isFinite(Number(stats[key]))) throw new Error('Cannot master silent or invalid audio.');
   }
   let ceiling = Math.max(-9, peak - 0.3);
   let normalizationTarget = target;
   let measured: AudioMeasurements | undefined;
+  let mode: MasteringMode = 'dynamic';
   for (let attempt = 0; attempt < 3; attempt++) {
-    const filter = `loudnorm=I=${normalizationTarget}:TP=${ceiling}:LRA=50:measured_I=${stats.input_i}:measured_TP=${stats.input_tp}:measured_LRA=${stats.input_lra}:measured_thresh=${stats.input_thresh}:offset=${stats.target_offset}:linear=true`;
-    await tool(ffmpeg(), ['-v', 'error', '-nostdin', '-y', '-i', input, '-map', '0:a:0', '-af', filter, '-ar', '48000', ...encoding, output], job);
+    const filter = `loudnorm=I=${normalizationTarget}:TP=${ceiling}:LRA=50:measured_I=${stats.input_i}:measured_TP=${stats.input_tp}:measured_LRA=${stats.input_lra}:measured_thresh=${stats.input_thresh}:offset=${stats.target_offset}:linear=true:print_format=json`;
+    const { stderr: report } = await tool(ffmpeg(), ['-hide_banner', '-nostats', '-nostdin', '-y', '-i', input, '-map', '0:a:0', '-af', filter, '-ar', '48000', ...encoding, output], job);
+    const type = loudnormReport(report)?.normalization_type;
+    if (type !== 'linear' && type !== 'dynamic') throw new Error('Could not read how the mix was mastered.');
+    mode = type;
     measured = await measureAudio(output, job);
-    if (measured.output_true_peak_dbfs <= peak + 0.05 && Math.abs(measured.output_lufs - target) <= 0.3) return;
+    if (measured.output_true_peak_dbfs <= peak + 0.05 && Math.abs(measured.output_lufs - target) <= 0.3) return mode;
     normalizationTarget = Math.max(-70, Math.min(-5, normalizationTarget + target - measured.output_lufs));
     if (measured.output_true_peak_dbfs > peak + 0.05) ceiling = Math.max(-9, ceiling - (measured.output_true_peak_dbfs - peak) - 0.3);
   }
   if (measured!.output_true_peak_dbfs > peak + 0.05) throw new Error('Could not meet the requested encoded true-peak ceiling. Try a lower final_lufs target.');
+  return mode;
 }
 
 async function mixToFile(o: MixOptions): Promise<void> {

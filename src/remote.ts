@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const ffmpegPath = fileURLToPath(new URL('../vendor/runtime/ffmpeg', import.meta.url));
 const ffprobePath = fileURLToPath(new URL('../vendor/runtime/ffprobe', import.meta.url));
 import { z } from 'zod';
-import { durationSeconds, measureAudio, masterAudio } from './mix.js';
+import { durationSeconds, measureAudio, masterAudio, type MasteringMode } from './mix.js';
 import { findTrack, STEMS, unknownTrackMessage } from './library.js';
 import { beatMap, beatMapInput, beatMapOutput, MAX_INLINE_BEATS } from './beats.js';
 import { createServer, VERSION } from './server.js';
@@ -65,8 +65,9 @@ async function audioJob(work: (dir: string, signal: AbortSignal) => Promise<Call
 
 async function encodeResult(source: string, dir: string, metadata: Record<string, unknown>, signal?: AbortSignal): Promise<CallToolResult> {
   const output = join(dir, 'result.mp3');
+  let mode: MasteringMode | undefined;
   if (typeof metadata.final_lufs === 'number') {
-    await masterAudio(source, output, metadata.final_lufs, Number(metadata.true_peak_dbfs ?? -1.5), { signal }, ['-c:a', 'libmp3lame', '-b:a', '96k']);
+    mode = await masterAudio(source, output, metadata.final_lufs, Number(metadata.true_peak_dbfs ?? -1.5), { signal }, ['-c:a', 'libmp3lame', '-b:a', '96k']);
   } else await run(ffmpegPath!, ['-v', 'error', '-nostdin', '-i', source, '-map', '0:a:0', '-c:a', 'libmp3lame', '-b:a', '96k', '-t', String(MAX_REMOTE_SECONDS), output], { timeout: 15_000, signal, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024 });
   const measured = await measureAudio(output, { signal });
   const data = await readFile(output);
@@ -77,6 +78,7 @@ async function encodeResult(source: string, dir: string, metadata: Record<string
       { type: 'audio', mimeType: 'audio/mpeg', data: data.toString('base64') },
     ],
     structuredContent: { ...metadata, ...measured, mime_type: 'audio/mpeg', bytes: data.length,
+      ...(mode ? { mastering_mode: mode } : {}),
       ...(typeof metadata.final_lufs === 'number' ? { mastering_target_met: Math.abs(measured.output_lufs - metadata.final_lufs) <= 0.7 && measured.output_true_peak_dbfs <= Number(metadata.true_peak_dbfs ?? -1.5) + 0.1 } : {}),
     },
   };
