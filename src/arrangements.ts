@@ -284,6 +284,10 @@ function apply(ed: ArrangementEditor, op: Operation): ArrangementEditResult {
     case 'set_length': return ed.setLength(op.bars);
     case 'update': {
       const s = op.set;
+      // All three become the editor's `length`, so it can't tell a wrong one from the event's own.
+      const kind = ed.working!.events.find((e) => e.id === op.id)?.kind;
+      const wrong = kind && (['fill_length', 'repeat_steps', 'sweep_steps'] as const).find((k) => s[k] !== undefined && !k.startsWith(kind));
+      if (wrong) return { ok: false, reason: `A ${kind} has no ${wrong} to change.` };
       const props: UpdateProps = defined({
         at: s.at ? stepOf(s.at) : undefined, slot: s.slot, crash: s.crash, style: s.style,
         length: s.fill_length ?? s.repeat_steps ?? s.sweep_steps, into: s.into, bars: s.bars, withFill: s.with_fill, division: s.division,

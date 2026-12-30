@@ -257,6 +257,18 @@ describe('sweeps', () => {
     expect(existsSync(file('never2.json'))).toBe(false);
   });
 
+  it("refuses a length that belongs to another kind, alone or beside the event's own", async () => {
+    const made = await call('bckgrnd_edit_arrangement', { arrangement_path: file('swept.json'), output_path: file('lengths.json'), operations: [
+      { op: 'insert', kind: 'repeat', at: { bar: 6 }, repeat_steps: 4 },
+    ] });
+    expect(made.isError, made.text).toBe(false);
+    const id = (kind: string) => doc('lengths.json').events.find((e) => e.kind === kind)!.id;
+    const update = (kind: string, set: object) => call('bckgrnd_edit_arrangement', { arrangement_path: file('lengths.json'), output_path: file('never3.json'), operations: [{ op: 'update', id: id(kind), set }] });
+    expect((await update('repeat', { sweep_steps: 8 })).text).toMatch(/A repeat has no sweep_steps/);
+    expect((await update('sweep', { repeat_steps: 8, sweep_steps: 16 })).text).toMatch(/A sweep has no repeat_steps/);
+    expect(existsSync(file('never3.json'))).toBe(false);
+  });
+
   it('renders the same bytes twice, and not the bytes without them', async () => {
     const render = async (from: string, to: string) => (await call('bckgrnd_render_arrangement', { arrangement_path: file(from), output_path: file(to), sample_rate: 44100, tail: false })).data.sha256;
     const [a, b, plain] = [await render('swept.json', 'sw1.wav'), await render('swept.json', 'sw2.wav'), await render('plain.json', 'pl.wav')];
