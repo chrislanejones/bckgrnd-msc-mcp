@@ -128,7 +128,8 @@ Returns: { output_dir, stems: [{ id, name, path, bytes, sha256, peak_dbfs }], si
         name = `project-r${p.snapshot.revision}`;
         identity = p.identity;
       }
-      const result = { ...await renderStemFolder(input, args.output_dir ?? join(defaultOutDir(), `${name}-stems-${randomUUID().slice(0, 8)}`), job), ...identity };
+      // The identity first: a project's names its own renderer, and these files' is the one to report.
+      const result = { ...identity, ...await renderStemFolder(input, args.output_dir ?? join(defaultOutDir(), `${name}-stems-${randomUUID().slice(0, 8)}`), job) };
       await job.onProgress?.(100, 'Render complete');
       return {
         content: [{ type: 'text', text: `Rendered ${result.stems.length} stems, ${result.seconds.toFixed(3)} s each at ${result.sample_rate} Hz${result.silent.length ? ` (silent, so left out: ${result.silent.join(', ')})` : ''}${result.trim_db ? `, all turned down ${-result.trim_db} dB so none clips` : ''}, in ${result.render_ms} ms.\n${result.output_dir}` }],
