@@ -117,5 +117,7 @@ in the lead-in and tail lowers the whole file's reading. An 8-second line aimed 
 app's own engine. `normalize_lufs` (-30 to -9) brings the WAV to a target with the app's
 export rule: one constant gain, held under `normalize_true_peak_dbtp` (-9 to -0.5, default -1),
 never a limiter. `loudness.reached` is false and `loudness.note` says why when the ceiling
-stops it. Most tracks reach -16 and stop short of -14. No ffmpeg is needed, and the file is
+stops it. A render too short to measure (under 0.4 seconds) or silent is left as mixed, so its
+peak can be over the ceiling you asked for: check `loudness.reached` and `loudness.note`.
+Most tracks reach -16 and stop short of -14. No ffmpeg is needed, and the file is
 the app's own export byte for byte.
