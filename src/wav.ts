@@ -6,7 +6,8 @@
  * is known before the first sample) and appends one chunk at a time.
  */
 
-import { closeSync, openSync, writeSync } from 'node:fs';
+import { closeSync, openSync } from 'node:fs';
+import { writeAll } from './paths.js';
 
 const HEADER_BYTES = 44;
 const CHANNELS = 2;
@@ -37,7 +38,7 @@ export class WavWriter {
   /** `exclusive` fails with EEXIST instead of replacing a file that is already there. */
   constructor(path: string, frames: number, sampleRate: number, exclusive: boolean) {
     this.fd = openSync(path, exclusive ? 'wx' : 'w');
-    try { writeSync(this.fd, wavHeader(frames, sampleRate)); }
+    try { writeAll(this.fd, wavHeader(frames, sampleRate)); }
     catch (error) { closeSync(this.fd); throw error; }
   }
 
@@ -48,7 +49,7 @@ export class WavWriter {
       out.writeInt16LE(toInt16(left[i] ?? 0), i * 4);
       out.writeInt16LE(toInt16(right[i] ?? 0), i * 4 + 2);
     }
-    writeSync(this.fd, out);
+    writeAll(this.fd, out);
   }
 
   close(): void {

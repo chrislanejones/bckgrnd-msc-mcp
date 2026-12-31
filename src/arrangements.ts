@@ -345,7 +345,10 @@ Returns: { path, arrangement, shape, length_bars, music_seconds, sections, event
       const project = s.snapshot.project;
       const bpm = project.params['transport.bpm']!;
       const notes: string[] = [];
-      const lengthBars = args.length_bars ?? Math.max(1, Math.round((args.length_seconds! * bpm) / 240));
+      // The nearest whole bar, but never one past the limit: 1800 s is allowed at every tempo.
+      const most = Math.floor((ARRANGEMENT_MAX_SECONDS * bpm) / 240);
+      const lengthBars = args.length_bars ?? Math.max(1, Math.min(most, Math.round((args.length_seconds! * bpm) / 240)));
+      if (args.length_seconds !== undefined && lengthBars > MAX_BARS) return fail(`${args.length_seconds} s at ${bpm} BPM is ${lengthBars} bars, and an arrangement has at most ${MAX_BARS} (${Math.floor((MAX_BARS * 240) / bpm)} s at this tempo).`);
       const musicSeconds = (lengthBars * 240) / bpm;
       if (args.length_seconds !== undefined) notes.push(`${args.length_seconds} s at ${bpm} BPM is ${lengthBars} bar${lengthBars === 1 ? '' : 's'} (${musicSeconds.toFixed(2)} s of music; a bar is ${(240 / bpm).toFixed(3)} s).`);
       if (musicSeconds > ARRANGEMENT_MAX_SECONDS) return fail(`${lengthBars} bars at ${bpm} BPM is longer than the ${ARRANGEMENT_MAX_SECONDS / 60}-minute render limit.`);

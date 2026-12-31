@@ -1,5 +1,19 @@
 # Change Summary
 
+## Unreleased: 1.1 development (Night 37, 12-31-2026; not release-ready until reviewed)
+
+Not on npm. 1.0.0 and its [Night 36 fixes](Night36-Review.md) are merged in. The package version is now `1.1.0-dev`, so it
+can't be mistaken for 1.0.0.
+
+- Both branches cleaned up after a stopped server, in different ways. There is one clean-up now: stopping the server stops
+  ffmpeg and removes every unfinished folder, also those in the system's temporary folder. What a killed server left
+  beside an output is still removed by the next output there.
+- `bckgrnd_render_stems`, which 1.0 doesn't have, gets the same care. A folder on a disk that refuses permission changes no
+  longer loses the finished stems, and a write cut short by a full disk is noticed.
+- Synced from bckgrnd-msc `c49fd7b` (build `0161926f`, clean tree). Only `SOURCE.json` changed.
+- Sixteen local tools and five hosted, both unchanged. Vitest 145/145; parity 74/74 byte-identical; the
+  packed package passes over stdio.
+
 ## Unreleased: 1.1 development (Night 29, 12-30-2026; not release-ready until reviewed)
 
 On top of the review fixes below. Not on npm, and not part of the 1.0 candidate.
@@ -131,6 +145,14 @@ package version stays 1.0.0-rc.3, and nothing here is part of the 1.0 candidate.
   MCP, and the rc.3 bundle for the 40 stock renders).
 - No new tool or tool input sets the compressor; `bckgrnd_mix_under_voice` keeps its own
   ducking. A compressor input for the MCP's own renders would be a separate decision.
+
+## v1.0.0 (prepared 12-31-2026)
+
+Pairs with bckgrnd-msc `1.0.0`. The gates are in [the 1.0 record](Release-1.0.md).
+
+- Synced from bckgrnd-msc `9c69dd4` (build `b644ba03`). Only `SOURCE.json` differs from
+  rc.3's bundle; parity 58/58 byte-identical.
+- The install commands, the skill and the docs name 1.0.0 instead of 0.3.1.
 
 ## v1.0.0-rc.3: 12-10-2026 (release candidate, not published)
 

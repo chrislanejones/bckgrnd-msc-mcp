@@ -68,7 +68,8 @@ export async function renderStemFolder(input: StemRenderInput, outputDir: string
     const taken = folderProblem(folder);
     if (taken) throw new Error(taken);
     // mkdtemp makes a private folder (0700); the finished one is an ordinary folder.
-    chmodSync(temporary, 0o777 & ~process.umask());
+    // Some USB sticks and network folders have no permissions to change; the stems are fine there.
+    try { chmodSync(temporary, 0o777 & ~process.umask()); } catch { /* as the disk has it */ }
     renameSync(temporary, folder);
     return {
       output_dir: folder, stems, silent: meta.silent, frames: meta.frames, sample_rate: meta.sampleRate, seconds: meta.seconds,

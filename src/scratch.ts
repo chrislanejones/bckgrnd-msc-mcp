@@ -10,6 +10,8 @@ import { lstatSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 
+/** Aborts when the server is told to stop, so ffmpeg stops too. */
+export const quitting = new AbortController();
 const active = new Set<string>();
 // Whose folder it is. The machine is part of it: a shared drive holds other machines' work,
 // and their process numbers mean nothing here.
@@ -42,11 +44,19 @@ export function sweepScratch(parent: string, now = Date.now()): void {
   }
 }
 
-export function makeScratch(parent: string): string {
-  sweepScratch(parent);
-  const dir = mkdtempSync(join(parent, `.bckgrnd-${machine}-${process.pid}-`));
+/** A folder for unfinished work. Take it away with `removeScratch`; stopping the server takes away the rest. */
+export function workFolder(prefix: string): string {
+  const dir = mkdtempSync(prefix);
   active.add(dir);
   return dir;
+}
+/** The folder holds finished work now: stopping the server leaves it alone. */
+export function keepWork(dir: string): void { active.delete(dir); }
+
+/** A `workFolder` beside an output. */
+export function makeScratch(parent: string): string {
+  sweepScratch(parent);
+  return workFolder(join(parent, `.bckgrnd-${machine}-${process.pid}-`));
 }
 
 export function removeScratch(dir: string): void {
@@ -60,5 +70,5 @@ export function removeScratchOnExit(): void {
     for (const dir of active) try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* swept later */ }
   });
   // Without a handler a signal ends the process with no 'exit' event.
-  for (const [signal, number] of [['SIGHUP', 1], ['SIGINT', 2], ['SIGTERM', 15]] as const) process.once(signal, () => process.exit(128 + number));
+  for (const [signal, number] of [['SIGHUP', 1], ['SIGINT', 2], ['SIGTERM', 15]] as const) process.on(signal, () => { quitting.abort(); process.exit(128 + number); });
 }

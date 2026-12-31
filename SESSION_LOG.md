@@ -198,3 +198,15 @@ Branch `night14/mcp-sync` from PR #5 (`be29a85`), synced from app `860011d`
 | verify-parity `--baseline .vendor-previous` | **48/48** byte-identical: app, MCP and the Night 11 bundle |
 | test:package | pass (ten tools, packed install) |
 | Listening, clients, publish, deploy | not done |
+
+# Night 36: a review of 1.0.0 (12-31-2026)
+
+Branch `claude/night36-mcp-review` on `54f6108`. Seven bugs fixed in the server's own code; no vendored file changed and the
+audio is the same to the byte. Details: [docs/Night36-Review.md](docs/Night36-Review.md). Nothing published, tagged or merged.
+
+# Night 37: 1.0's fixes in 1.1 (12-31-2026)
+
+Branch `claude/night37-mcp-1.1`: PR #20 (`97cca49`) with `claude/night36-mcp-review` (`77faa9f`) merged in, resynced from app
+`c49fd7b`. What changed and the gates: [docs/Change-summary.md](docs/Change-summary.md). The new cases are in
+`test/night37.test.ts`; two of them failed on the old 1.1 (stems on a disk that refuses permission changes, and a
+mastered mix that is stopped). Nothing published, tagged or merged.
