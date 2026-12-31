@@ -79,7 +79,7 @@ Give exactly one of `track` or `music_path`, directly or through a saved preset.
 | `final_lufs` | -30 to -9 | off | Optional loudness target for the complete export |
 | `true_peak_dbfs` | -9 to -0.5 | -1.5 | Peak ceiling; requires final_lufs |
 | `duck` | boolean | `true` | Dip the music further while the voice talks |
-| `cut` | stem list | none | Stems to silence (only with `track`) |
+| `cut` | stem list | none | Stems to silence (only with `track`; refused with `music_path`, and a preset's is left out) |
 | `lead_in_seconds` | 0 to 30 | `2` | Music before the voice starts |
 | `tail_seconds` | 0 to 30 | `3` | Music after the voice ends, fading out |
 | `output_path` | string | next to the voice | Must end in `.mp3` or `.wav` |

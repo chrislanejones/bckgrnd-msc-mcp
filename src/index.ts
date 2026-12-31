@@ -6,6 +6,7 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createServer, VERSION } from './server.js';
 import { checkSetup } from './doctor.js';
+import { quit } from './paths.js';
 
 async function main(): Promise<void> {
   if (process.argv.includes('--check') || process.argv.includes('doctor')) {
@@ -18,6 +19,9 @@ async function main(): Promise<void> {
   if (process.argv.includes('--help')) {
     console.log('bckgrnd-msc-mcp: stdio MCP server. Use --check (or doctor) to check setup, --version to show version.');
     return;
+  }
+  for (const [signal, code] of [['SIGTERM', 143], ['SIGINT', 130], ['SIGHUP', 129]] as const) {
+    process.on(signal, () => { quit(); process.exit(code); });
   }
   await createServer().connect(new StdioServerTransport());
   // stdout is the protocol channel; anything human-readable goes to stderr.
