@@ -151,14 +151,14 @@ it passes an argument. Nothing in it is typed in by hand: versions come from
 styles from `vendor/library/`, and the capability flags from the tools the
 server actually registers.
 
-| Field | Where it comes from | 1.0.0-rc.3 value |
+| Field | Where it comes from | 1.0.0 value |
 |---|---|---|
-| `server_version` | `package.json` | `1.0.0-rc.3` |
+| `server_version` | `package.json` | `1.0.0` |
 | `project_version` | `contracts/project.schema.json` | 5 |
 | `readable_project_versions` | v1 up to `project_version` | `[1, 2, 3, 4, 5]` |
 | `snapshot_version` | `contracts/snapshot.schema.json` | 1 |
 | `renderer` | the shared runtime | `project-renderer-1` |
-| `app_commit`, `build_id`, `bundle_dirty` | `SOURCE.json` | `8def751…`, `34f3249c…`, false |
+| `app_commit`, `build_id`, `bundle_dirty` | `SOURCE.json` | `05e4e88…`, `16d8cef4…`, false |
 | `track_count`, `sections` | `library/index.json` | 20; EDM 6, Hip-hop 2, Lofi 6, Breaks 6 |
 | `stem_count`, `stems` | `contracts/parameters.json` | 8 |
 | `tools` | the registered tools | the fifteen above |

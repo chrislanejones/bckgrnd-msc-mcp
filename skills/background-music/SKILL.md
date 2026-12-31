@@ -2,7 +2,7 @@
 name: background-music
 description: Add background music to narration, podcasts, screen recordings or videos using the bckgrnd-msc MCP server. Compare short previews, reuse favorite settings, keep speech clear, and export audio or synchronized video. Use when someone asks to put music under a voice, add a beat to a recording, or improve a narrated MP3 or video.
 metadata:
-  version: "1.0.0-rc.3"
+  version: "1.0.0"
 ---
 
 # Background music under a voice
@@ -18,11 +18,8 @@ Installing the skill adds instructions; connect the MCP separately. Local
 processing is the default. Node 22+ runs the companion; ffmpeg and ffprobe are
 required for narration/video mixing, not standalone project WAV rendering.
 
-Project tools, arrangements, beat maps and the capability report are in the
-`1.0.0-rc.3` candidate, not the published `0.3.1` package below. Use the tested local
-installation's absolute Node and `dist/index.js` paths from `bckgrnd_check_setup`
-or `--check`; do not claim an unpublished version can be installed from a
-registry. In T3 Code, add that stdio command with `claude mcp add` or
+Project tools, arrangements, beat maps and the capability report need `1.0.0` or newer.
+In T3 Code, add the stdio command below with `claude mcp add` or
 `codex mcp add` for the thread's provider, start a new thread or reconnect the
 provider, then make a real tool call. A CLI health check alone is not a client
 connection test. Change only this companion's configuration, and only when the
@@ -30,16 +27,16 @@ user asks you to set it up.
 
 Claude Code:
 ```sh
-claude mcp add bckgrnd-msc -- pnpm dlx bckgrnd-msc-mcp@0.3.1
+claude mcp add bckgrnd-msc -- pnpm dlx bckgrnd-msc-mcp@1.0.0
 ```
 
 Codex:
 ```sh
-codex mcp add bckgrnd-msc -- pnpm dlx bckgrnd-msc-mcp@0.3.1
+codex mcp add bckgrnd-msc -- pnpm dlx bckgrnd-msc-mcp@1.0.0
 ```
 
-Other clients: command `pnpm`, arguments `dlx`, `bckgrnd-msc-mcp@0.3.1`.
-Run `pnpm dlx bckgrnd-msc-mcp@0.3.1 --check`, or call `bckgrnd_check_setup`,
+Other clients: command `pnpm`, arguments `dlx`, `bckgrnd-msc-mcp@1.0.0`.
+Run `pnpm dlx bckgrnd-msc-mcp@1.0.0 --check`, or call `bckgrnd_check_setup`,
 when setup is new or a dependency fails. It tests Node, ffmpeg/ffprobe, output
 access and a real engine render, and provides fixes without changing settings.
 
@@ -47,7 +44,7 @@ If ffmpeg is missing: macOS `brew install ffmpeg`, Debian/Ubuntu
 `sudo apt install ffmpeg`, Windows `winget install Gyan.FFmpeg`.
 
 Chris Lane Jones maintains the [source](https://github.com/chrislanejones/bckgrnd-msc-mcp)
-and [package](https://www.npmjs.com/package/bckgrnd-msc-mcp/v/0.3.1).
+and [package](https://www.npmjs.com/package/bckgrnd-msc-mcp/v/1.0.0).
 The version pin selects the release, not a security certification. Local audio
 processing does not upload narration to the hosted service; the AI client's
 handling of files and conversation data is separate.
