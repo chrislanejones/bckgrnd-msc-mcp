@@ -4,7 +4,7 @@
 
 Pairs with bckgrnd-msc `1.0.0`. The gates are in [the 1.0 record](Release-1.0.md).
 
-- Synced from bckgrnd-msc `05e4e88` (build `16d8cef4`). Only `SOURCE.json` differs from
+- Synced from bckgrnd-msc `9c69dd4` (build `b644ba03`). Only `SOURCE.json` differs from
   rc.3's bundle; parity 58/58 byte-identical.
 - The install commands, the skill and the docs name 1.0.0 instead of 0.3.1.
 

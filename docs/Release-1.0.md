@@ -1,23 +1,23 @@
 # 1.0 release record
 
-`1.0.0`, prepared 12-31-2026 (bckgrnd-msc Night 32). **Not published until Chris says go.**
+`1.0.0`, prepared 12-31-2026 (bckgrnd-msc Night 32, paired again with Night 34's build). **Not published until Chris says go.**
 The steps, in order with the app's, are in the app's
 [1.0 runbook](https://github.com/chrislanejones/bckgrnd-msc/blob/main/docs/releases/1.0-runbook.md).
 
 | | Value |
 |---|---|
-| App commit | `05e4e8859199869954e3d44b412b89de192437cb` (bckgrnd-msc 1.0.0) |
-| App build id | `16d8cef4e928a38b325afdecfd48068c8aa3a08b787826e5cda1843c9676d67e`, clean tree |
+| App commit | `9c69dd409d1106edf93474ab2549b8b4c19345d4` (bckgrnd-msc 1.0.0) |
+| App build id | `b644ba037b66d6ee953dd80a0db70e33b2e9d95a932f1f09c57d45b49947853b`, clean tree |
 | Engine | `9fa823f332f46033ae9bc8cb6c424391a936a4ed46ef36b09bcc5104cff6bec6` (unchanged since rc.1) |
 | Vendored files | Only `SOURCE.json` differs from rc.3's |
 | Project / snapshot version | 5 / 1 (reads v1 to v5, refuses v6 and newer) |
 
-## Gates (12-31-2026, `resync --expect-commit 05e4e88`)
+## Gates (12-31-2026, `resync --expect-commit 9c69dd4`)
 
 | Gate | Result |
 |---|---|
 | typecheck, lint, `pnpm test` | pass |
-| `verify-parity --baseline .vendor-previous` | 58/58 byte-identical: app 1.0.0, this bundle and rc.3's |
+| `verify-parity --baseline .vendor-previous` | 58/58 byte-identical: app 1.0.0, this bundle and the last one's |
 | `test:package` (packed, installed outside the repo) | pass, fifteen tools |
 
 **Not run on 1.0.0:** listening, an MCP client (Claude Code passed on rc.3, below), Codex,
