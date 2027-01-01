@@ -1,5 +1,12 @@
 # Change Summary
 
+## Unreleased: 1.1 development (Night 39, 01-01-2027; not release-ready until reviewed)
+
+- Synced from bckgrnd-msc `fc506ec` (build `fcef927b`, clean tree), where every 1.1 fix is on one branch. Engine, contracts and
+  library are the same bytes. The shared runtime gained one optional argument, which this server doesn't use.
+- 1.0.0's final documents are merged in.
+- Vitest 145/145; parity 74/74 byte-identical; the packed package passes over stdio with sixteen tools.
+
 ## Unreleased: 1.1 development (Night 37, 12-31-2026; not release-ready until reviewed)
 
 Not on npm. 1.0.0 and its [Night 36 fixes](Night36-Review.md) are merged in. The package version is now `1.1.0-dev`, so it

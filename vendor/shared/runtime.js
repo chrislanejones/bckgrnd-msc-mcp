@@ -3183,7 +3183,7 @@ var ArrangementEditor = class {
   get canRedo() {
     return this.future.length > 0;
   }
-  /** Changed since it was made, opened or last saved. */
+  /** Has something that isn't in a file: changed since it was made, opened or last saved, or loaded as `unsaved`. */
   get dirty() {
     return this.entry !== null && this.entry.doc !== this.saved;
   }
@@ -3191,12 +3191,12 @@ var ArrangementEditor = class {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
-  /** Start from a document: history cleared, not dirty. */
-  load(doc, notes = []) {
+  /** Start from a document: history cleared, and not dirty unless it is `unsaved`: made from work that is in no file. */
+  load(doc, notes = [], { unsaved = false } = {}) {
     this.entry = { doc, selection: NONE };
     this.past = [];
     this.future = [];
-    this.saved = doc;
+    this.saved = unsaved ? null : doc;
     this.notes = notes;
     this.emit();
   }
