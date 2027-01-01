@@ -1,4 +1,5 @@
 // Night 37: the Night 36 fixes, in what only 1.1 has: the stem export and the shared clean-up.
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,11 +17,17 @@ const { writeAll } = await import('../src/paths.js');
 
 const dir = mkdtempSync(join(tmpdir(), 'bckgrnd-night37-'));
 const voice = fileURLToPath(new URL('./fixtures/speech.wav', import.meta.url));
+// Closing a client gives the server two seconds before the signal. Eight seconds of speech can be mixed
+// and properly finished in that time on a fast machine; two minutes can't.
+const longVoice = join(dir, 'narration.wav');
 const project = join(dir, 'song.bckgrnd.json');
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../vendor/library/${name}.json`, import.meta.url), 'utf8'));
 const summary = read('index').tracks.find((t: { id: string }) => t.id === 'warehouse');
 const track = read('warehouse').track;
-beforeAll(async () => { writeFileSync(project, JSON.stringify(await snapshotOf(projectFromTrack(summary), track, 'song', 1))); });
+beforeAll(async () => {
+  execFileSync('ffmpeg', ['-v', 'error', '-stream_loop', '-1', '-i', voice, '-t', '120', longVoice]);
+  writeFileSync(project, JSON.stringify(await snapshotOf(projectFromTrack(summary), track, 'song', 1)));
+});
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 it('writes stems to a disk that has no permissions to set', async () => {
@@ -39,7 +46,7 @@ it('writes at a position, or after what is there', () => {
 
 it.skipIf(process.platform === 'win32').each([
   ['a stem export', 'bckgrnd_render_stems', (out: string) => ({ project_path: project, seconds: 550, output_dir: join(out, 'long') }), 'out'],
-  ['a mastered mix', 'bckgrnd_mix_under_voice', (out: string) => ({ voice_path: voice, project_path: project, final_lufs: -16, output_path: join(out, 'mix.wav') }), 'temp'],
+  ['a mastered mix', 'bckgrnd_mix_under_voice', (out: string) => ({ voice_path: longVoice, project_path: project, final_lufs: -16, output_path: join(out, 'mix.wav') }), 'temp'],
 ])('leaves nothing behind when it is stopped during %s', async (_, name, args, watched) => {
   const folder = mkdtempSync(join(dir, 'quit-')), out = join(folder, 'out'), temp = join(folder, 'temp');
   mkdirSync(out); mkdirSync(temp);
