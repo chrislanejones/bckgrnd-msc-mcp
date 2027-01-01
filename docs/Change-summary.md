@@ -146,13 +146,15 @@ package version stays 1.0.0-rc.3, and nothing here is part of the 1.0 candidate.
 - No new tool or tool input sets the compressor; `bckgrnd_mix_under_voice` keeps its own
   ducking. A compressor input for the MCP's own renders would be a separate decision.
 
-## v1.0.0 (prepared 12-31-2026)
+## v1.0.0 (prepared 01-01-2027)
 
 Pairs with bckgrnd-msc `1.0.0`. The gates are in [the 1.0 record](Release-1.0.md).
 
-- Synced from bckgrnd-msc `9c69dd4` (build `b644ba03`). Only `SOURCE.json` differs from
-  rc.3's bundle; parity 58/58 byte-identical.
+- Synced from bckgrnd-msc `b445d9e` (build `0d8c2188`). Only `SOURCE.json` and the type
+  declarations of `recording` differ from rc.3's bundle; parity 58/58 byte-identical.
 - The install commands, the skill and the docs name 1.0.0 instead of 0.3.1.
+- Seven bugs in the server's own code fixed ([the list](Night36-Review.md)). `bckgrnd_mix_under_voice`
+  refuses `cut` together with `music_path`; before, it ignored it.
 
 ## v1.0.0-rc.3: 12-10-2026 (release candidate, not published)
 
