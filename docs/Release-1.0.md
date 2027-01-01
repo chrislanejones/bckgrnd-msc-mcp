@@ -6,13 +6,13 @@ The steps, in order with the app's, are in the app's
 
 | | Value |
 |---|---|
-| App commit | `9d1e59486b9ded5799c2ab8d35c84528e90ac7d4` (bckgrnd-msc 1.0.0) |
-| App build id | `b9223814716e459f030df0e1bcee6d9736cdbae7a2e04d1ddda61be8d180c29a`, clean tree |
+| App commit | `b445d9e4e5b641fcf5fa1d6373f39250518c0243` (bckgrnd-msc 1.0.0) |
+| App build id | `0d8c218892b3a3647f64cc3e8f06544e3a3c37d3b65a405c3111a0d180ae67d1`, clean tree |
 | Engine | `9fa823f332f46033ae9bc8cb6c424391a936a4ed46ef36b09bcc5104cff6bec6` (unchanged since rc.1) |
 | Vendored files | `SOURCE.json` and `recording.d.ts` (types only) differ from rc.3's |
 | Project / snapshot version | 5 / 1 (reads v1 to v5, refuses v6 and newer) |
 
-## Gates (01-01-2027, `resync --expect-commit 9d1e594`)
+## Gates (01-01-2027, `resync --expect-commit b445d9e`)
 
 | Gate | Result |
 |---|---|
