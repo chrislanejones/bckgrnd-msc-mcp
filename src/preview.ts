@@ -1,10 +1,9 @@
-import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { findTrack, unknownTrackMessage } from './library.js';
-import { defaultOutDir } from './paths.js';
+import { defaultOutDir, keepWork, removeWork, workFolder } from './paths.js';
 import { durationSeconds, extractPreview, loudnessLufs, tool, SILENCE_LUFS } from './mix.js';
 import { toolJob, type JobOptions } from './jobs.js';
 import { mixNarration } from './workflow.js';
@@ -65,8 +64,8 @@ export function registerPreview(server: McpServer): void {
       for (const name of tracks) if (!findTrack(name)) throw new Error(unknownTrackMessage(name));
       const start = args.start_seconds ?? await chooseExcerpt(args.voice_path, duration, args.seconds, job);
       if (start >= duration) throw new Error('start_seconds must be before the end of the narration.');
-      scratch = mkdtempSync(join(tmpdir(), 'bckgrnd-preview-'));
-      outDir = mkdtempSync(join(defaultOutDir(), 'previews-'));
+      scratch = workFolder(join(tmpdir(), 'bckgrnd-preview-'));
+      outDir = workFolder(join(defaultOutDir(), 'previews-'));
       const excerpt = join(scratch, 'excerpt.wav');
       await extractPreview(args.voice_path, excerpt, start, args.seconds, job);
       const previews = [];
@@ -77,8 +76,9 @@ export function registerPreview(server: McpServer): void {
         previews.push({ ...mix, track: findTrack(track)!.id, full_mix_arguments: { ...resolved, voice_path: args.voice_path, track: findTrack(track)!.id } });
       }
       complete = true;
+      keepWork(outDir);
       return { content: [{ type: 'text', text: previews.map((p) => `${p.music}: ${p.path}`).join('\n') }], structuredContent: { previews, start_seconds: start, excerpt_seconds: Math.min(args.seconds, duration - start), selection: args.start_seconds === undefined ? 'automatic audio activity' : 'explicit' } };
     } catch (error) { return { isError: true, content: [{ type: 'text', text: (error as Error).message }] }; }
-    finally { if (scratch) rmSync(scratch, { recursive: true, force: true }); if (!complete && outDir) rmSync(outDir, { recursive: true, force: true }); }
+    finally { if (scratch) removeWork(scratch); if (!complete && outDir) removeWork(outDir); }
   });
 }

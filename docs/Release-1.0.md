@@ -20,6 +20,9 @@ The steps, in order with the app's, are in the app's
 | `verify-parity --baseline .vendor-previous` | 58/58 byte-identical: app 1.0.0, this bundle and the last one's |
 | `test:package` (packed, installed outside the repo) | pass, fifteen tools |
 
+**Night 36 review (12-31-2026):** the server's own code was reviewed and seven bugs fixed on
+`claude/night36-mcp-review`; the table above is for the code before that. [What changed](Night36-Review.md).
+
 **Not run on 1.0.0:** listening, an MCP client (Claude Code passed on rc.3, below), Codex,
 T3 Code, the hosted server.
 
