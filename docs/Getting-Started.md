@@ -15,23 +15,23 @@
 
 ## Add the local server to your client
 
-Use the local server by default. The commands pin version 0.3.1 from npm.
+Use the local server by default. The commands pin version 1.0.0 from npm.
 The same package is also attached to the
-[GitHub release](https://github.com/chrislanejones/bckgrnd-msc-mcp/releases/tag/v0.3.1):
-swap `bckgrnd-msc-mcp@0.3.1` for `https://github.com/chrislanejones/bckgrnd-msc-mcp/releases/download/v0.3.1/bckgrnd-msc-mcp-0.3.1.tgz` to install from there.
+[GitHub release](https://github.com/chrislanejones/bckgrnd-msc-mcp/releases/tag/v1.0.0):
+swap `bckgrnd-msc-mcp@1.0.0` for `https://github.com/chrislanejones/bckgrnd-msc-mcp/releases/download/v1.0.0/bckgrnd-msc-mcp-1.0.0.tgz` to install from there.
 
-It's a stdio server. Every client starts it the same way: `pnpm dlx bckgrnd-msc-mcp@0.3.1`.
+It's a stdio server. Every client starts it the same way: `pnpm dlx bckgrnd-msc-mcp@1.0.0`.
 
 ### Claude Code
 
 ```sh
-claude mcp add bckgrnd-msc -- pnpm dlx bckgrnd-msc-mcp@0.3.1
+claude mcp add bckgrnd-msc -- pnpm dlx bckgrnd-msc-mcp@1.0.0
 ```
 
 ### Codex
 
 ```sh
-codex mcp add bckgrnd-msc -- pnpm dlx bckgrnd-msc-mcp@0.3.1
+codex mcp add bckgrnd-msc -- pnpm dlx bckgrnd-msc-mcp@1.0.0
 ```
 
 The skill and MCP connection are separate. Restart the client if newly added
@@ -44,7 +44,7 @@ tools do not appear. Inspect this entry with `codex mcp get bckgrnd-msc`.
   "mcpServers": {
     "bckgrnd-msc": {
       "command": "pnpm",
-      "args": ["dlx", "bckgrnd-msc-mcp@0.3.1"]
+      "args": ["dlx", "bckgrnd-msc-mcp@1.0.0"]
     }
   }
 }
@@ -112,7 +112,7 @@ Everything is optional.
 Pass them through your client's `env` block, or put them before the command:
 
 ```sh
-claude mcp add bckgrnd-msc -e BCKGRND_MSC_OUT_DIR="$HOME/Music/beds" -- pnpm dlx bckgrnd-msc-mcp@0.3.1
+claude mcp add bckgrnd-msc -e BCKGRND_MSC_OUT_DIR="$HOME/Music/beds" -- pnpm dlx bckgrnd-msc-mcp@1.0.0
 ```
 
 ## Check it works
@@ -120,7 +120,7 @@ claude mcp add bckgrnd-msc -e BCKGRND_MSC_OUT_DIR="$HOME/Music/beds" -- pnpm dlx
 Run the setup check first:
 
 ```sh
-pnpm dlx bckgrnd-msc-mcp@0.3.1 --check
+pnpm dlx bckgrnd-msc-mcp@1.0.0 --check
 ```
 
 It returns JSON, exits 0 on success (1 on a failed check), and checks Node,
@@ -128,19 +128,17 @@ ffmpeg/ffprobe, output-folder access and a real short WASM render. It removes
 its temporary files and prints connection commands without changing client
 configuration. The same check is available as `bckgrnd_check_setup`.
 
-Ask your agent: "list the bckgrnd-msc tracks." You should get twenty back (eighteen
-on 0.3.1, which predates the Hip-hop section). Then
+Ask your agent: "list the bckgrnd-msc tracks." You should get twenty back. Then
 "render 30 seconds of Rain" should hand you a WAV path in a second or two.
 
-## The 1.0 release candidate
+## Installing from the archive
 
-`1.0.0-rc.3` is not on npm. Until it is, install it from the packed archive (the
-`.tgz` from `pnpm pack` in a checkout of the release branch, or attached to a draft
-GitHub release) into a folder of its own:
+Without npm, install the packed archive (the `.tgz` on the GitHub release, or from
+`pnpm pack` in a checkout) into a folder of its own:
 
 ```sh
-mkdir -p ~/.local/share/bckgrnd-msc/1.0.0-rc.3 && cd ~/.local/share/bckgrnd-msc/1.0.0-rc.3
-pnpm add /absolute/path/to/bckgrnd-msc-mcp-1.0.0-rc.3.tgz
+mkdir -p ~/.local/share/bckgrnd-msc/1.0.0 && cd ~/.local/share/bckgrnd-msc/1.0.0
+pnpm add /absolute/path/to/bckgrnd-msc-mcp-1.0.0.tgz
 node node_modules/bckgrnd-msc-mcp/dist/index.js --check
 ```
 
@@ -153,7 +151,7 @@ node node_modules/bckgrnd-msc-mcp/dist/index.js --check \
   | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).connections.claude'
 ```
 
-Use those, not `pnpm dlx`, which would fetch 0.3.1 from npm. Then connect one client.
+Use those paths instead of `pnpm dlx`. Then connect one client.
 
 ### Claude Code
 
@@ -162,7 +160,7 @@ claude mcp add bckgrnd-msc -- /absolute/path/to/node /absolute/path/to/dist/inde
 ```
 
 Start a new session and ask: "check the bckgrnd-msc setup." The answer should
-name `server_version 1.0.0-rc.3` and list `project_rendering`, `beat_mapping`,
+name `server_version 1.0.0` and list `project_rendering`, `beat_mapping`,
 `arrangement_rendering` and `arrangement_editing` as supported.
 
 ### Codex

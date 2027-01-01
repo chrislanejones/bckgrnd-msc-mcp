@@ -1,12 +1,12 @@
-import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { tool, measureAudio, masterAudio } from './mix.js';
 import { mixInputShape } from './settings.js';
 import { mixNarration } from './workflow.js';
-import { atomicOutput, outputProblem } from './paths.js';
+import { atomicOutput, outputProblem, removeWork, sameFile, workFolder } from './paths.js';
 import { toolJob, type JobOptions } from './jobs.js';
 import { resolveSettings } from './presets.js';
 
@@ -35,7 +35,7 @@ export function registerVideo(server: McpServer): void {
       const output = args.output_path ?? join(dirname(args.video_path), `${basename(args.video_path, extname(args.video_path))}.with-music.mp4`);
       const problem = outputProblem(output, ['.mp4'], args.overwrite);
       if (problem) throw new Error(problem);
-      if (resolve(output) === resolve(args.video_path) || (args.music_path && resolve(output) === resolve(args.music_path))) throw new Error('Output must differ from input files.');
+      if (sameFile(output, args.video_path) || (args.music_path && sameFile(output, args.music_path))) throw new Error('Output must differ from input files.');
       const media = await probeMedia(args.video_path, job);
       const video = media.streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic);
       const audio = media.streams.find((s) => s.codec_type === 'audio');
@@ -47,7 +47,7 @@ export function registerVideo(server: McpServer): void {
       const timelineStart = Number(media.format.start_time ?? 0);
       const audioStart = Number(audio.start_time ?? 0) - timelineStart;
       if (![offset, timelineStart, audioStart].every(Number.isFinite)) throw new Error('Could not read audio/video timing.');
-      scratch = mkdtempSync(join(tmpdir(), 'bckgrnd-video-'));
+      scratch = workFolder(join(tmpdir(), 'bckgrnd-video-'));
       const voice = join(scratch, 'voice.wav');
       const mixed = join(scratch, 'mixed.wav');
       const encoded = join(scratch, 'mixed.m4a');
@@ -76,6 +76,6 @@ export function registerVideo(server: McpServer): void {
       };
       return { content: [{ type: 'text', text: `Mixed ${data.music} into video. Picture copied, narration synchronized.${data.mastering_target_met === false ? ' The final loudness target was not reached; inspect the measured result.' : ''}\n${output}` }], structuredContent: data };
     } catch (error) { return { isError: true, content: [{ type: 'text', text: (error as Error).message }] }; }
-    finally { if (scratch) rmSync(scratch, { recursive: true, force: true }); }
+    finally { if (scratch) removeWork(scratch); }
   });
 }
