@@ -16,10 +16,10 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { resolve, join } from 'node:path';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { atomicOutput } from './paths.js';
+import { atomicOutput, sameFile } from './paths.js';
+import { quitting, removeScratch, workFolder } from './scratch.js';
 import type { JobOptions } from './jobs.js';
 import type { MixSettings } from './settings.js';
 
@@ -35,15 +35,19 @@ const INSTALL_HINT =
 /** ebur128 reports this for digital silence; anything at or below it has no level to match. */
 export const SILENCE_LUFS = -70;
 
+/** Only for an ffmpeg that hangs: mastering an hour takes about two minutes a pass, longer on a slow computer. */
+const FFMPEG_MS = 20 * 60_000;
+
 export class MissingFfmpegError extends Error {}
 
 export async function tool(cmd: string, args: string[], job: JobOptions = {}): Promise<{ stdout: string; stderr: string }> {
   try {
-    return await run(cmd, args, { maxBuffer: 4 * 1024 * 1024, timeout: 120_000, signal: job.signal, killSignal: 'SIGKILL' });
+    return await run(cmd, args, { maxBuffer: 4 * 1024 * 1024, timeout: FFMPEG_MS, signal: job.signal ? AbortSignal.any([job.signal, quitting.signal]) : quitting.signal, killSignal: 'SIGKILL' });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       throw new MissingFfmpegError(`"${cmd}" isn't installed or isn't on PATH. ${INSTALL_HINT}`, { cause: error });
     }
+    if ((error as { killed?: boolean }).killed && !job.signal?.aborted && !quitting.signal.aborted) throw new Error(`${cmd} was stopped after ${FFMPEG_MS / 60_000} minutes.`, { cause: error });
     const stderr = String((error as { stderr?: string }).stderr ?? '').trim();
     const tail = stderr.split('\n').slice(-4).join('\n');
     throw new Error(`${cmd} failed: ${tail || (error as Error).message}`, { cause: error });
@@ -137,18 +141,18 @@ export function mixGraph(o: GraphOptions): string {
 }
 
 export async function mixUnderVoice(o: MixOptions): Promise<AudioMeasurements & { mastering_mode?: MasteringMode }> {
-  if ([o.voicePath, o.musicPath].some((p) => resolve(p) === resolve(o.outputPath))) throw new Error('Output must differ from input files.');
+  if ([o.voicePath, o.musicPath].some((p) => sameFile(p, o.outputPath))) throw new Error('Output must differ from input files.');
   return atomicOutput(o.outputPath, o.overwrite, async (temporary) => {
     let mastering_mode: MasteringMode | undefined;
     if (o.finalLufs === undefined) await mixToFile({ ...o, outputPath: temporary });
     else {
-      const scratch = mkdtempSync(join(tmpdir(), 'bckgrnd-master-'));
+      const scratch = workFolder(join(tmpdir(), 'bckgrnd-master-'));
       try {
         const raw = join(scratch, 'mix.wav');
         await mixToFile({ ...o, outputPath: raw });
         await o.onProgress?.(85, 'Mastering finished mix');
         mastering_mode = await masterAudio(raw, temporary, o.finalLufs, o.truePeakDbfs ?? -1.5, o);
-      } finally { rmSync(scratch, { recursive: true, force: true }); }
+      } finally { removeScratch(scratch); }
     }
     await o.onProgress?.(90, 'Measuring finished audio');
     return { ...await measureAudio(temporary, o), ...(mastering_mode ? { mastering_mode } : {}) };

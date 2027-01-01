@@ -15,17 +15,21 @@ export function presetDir(): string {
 }
 function presetPath(name: string): string { return join(presetDir(), `${presetNameSchema.parse(name)}.json`); }
 
+const missingPreset = (name: string) => `No preset called "${name}". List saved settings with bckgrnd_presets.`;
+
 export function readPreset(name: string): MixSettings {
   const path = presetPath(name);
-  if (!existsSync(path)) throw new Error(`No preset called "${name}". List saved settings with bckgrnd_presets.`);
-  return mixSettingsSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
+  if (!existsSync(path)) throw new Error(missingPreset(name));
+  try { return mixSettingsSchema.parse(JSON.parse(readFileSync(path, 'utf8'))); }
+  catch (error) { throw new Error(`The preset "${name}" can't be read (${path}). Save it again with overwrite:true, or delete it.`, { cause: error }); }
 }
 
 export function resolveSettings(input: MixSettings & { preset?: string; music_path?: string; project_path?: string }): MixSettings {
   const explicit = Object.fromEntries(Object.entries(input).filter(([key, value]) => key in mixSettingsSchema.shape && value !== undefined));
   const settings = { ...(input.preset ? readPreset(input.preset) : {}), ...explicit };
   if ((input.music_path || input.project_path) && input.track === undefined) delete settings.track;
-  if (input.project_path) {
+  // A saved project and your own music have no stems to cut or evolve, so a preset's don't apply.
+  if (input.project_path || input.music_path) {
     if (input.cut === undefined) delete settings.cut;
     if (input.arrangement === undefined) delete settings.arrangement;
   }
@@ -60,7 +64,10 @@ export function registerPresets(server: McpServer): void {
         if (!overwrite && existsSync(presetPath(name))) throw new Error(`Preset "${name}" already exists. Use overwrite:true to replace it.`);
         await atomicOutput(presetPath(name), overwrite, async (temporary) => { writeFileSync(temporary, JSON.stringify(settings, null, 2) + '\n', { mode: 0o600 }); });
       }
-      if (action === 'delete') { readPreset(name); unlinkSync(presetPath(name)); }
+      if (action === 'delete') {
+        if (!existsSync(presetPath(name))) throw new Error(missingPreset(name));
+        unlinkSync(presetPath(name)); // also one that can't be read
+      }
       const result = { name, ...(action === 'delete' ? { deleted: true } : { settings: readPreset(name) }) };
       return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result };
     } catch (error) { return { isError: true, content: [{ type: 'text', text: (error as Error).message }] }; }
@@ -72,14 +79,16 @@ export async function migratePreset(name: string) {
   const settings = readPreset(name);
   if (!settings.track) throw new Error('This preset has no stock track to migrate.');
   const track = findTrack(settings.track); if (!track) throw new Error(unknownTrackMessage(settings.track));
+  const dir = join(presetDir(), 'projects');
+  const path = join(dir, `${name}.bckgrnd.json`);
+  if (existsSync(path)) throw new Error(`"${name}" was already migrated: ${path}. Move or delete that file to migrate it again.`);
   const source = JSON.parse(readFileSync(new URL(`../vendor/library/${track.id}.json`, import.meta.url), 'utf8')).track as TrackArrangement;
   const project = projectFromTrack(source); project.name = name;
   for (const stem of settings.cut ?? []) project.stems[stem].muted = true;
   const snapshot = await snapshotOf(project, source, crypto.randomUUID(), 1);
   const backup = `${presetPath(name)}.original`;
   if (!existsSync(backup)) copyFileSync(presetPath(name), backup, constants.COPYFILE_EXCL);
-  const dir = join(presetDir(), 'projects'); mkdirSync(dir, { recursive: true });
-  const path = join(dir, `${name}.bckgrnd.json`);
+  mkdirSync(dir, { recursive: true });
   await atomicOutput(path, false, async (temporary) => { writeFileSync(temporary, JSON.stringify(snapshot, null, 2)); });
   const { track: _track, cut: _cut, arrangement, ...voice } = settings;
   void _track; void _cut;

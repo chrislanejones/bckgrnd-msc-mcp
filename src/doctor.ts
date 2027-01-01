@@ -1,10 +1,11 @@
 import { fileURLToPath } from 'node:url';
 import { verifyProjectBundle } from './projects.js';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { tool } from './mix.js';
 import { defaultOutDir } from './paths.js';
+import { removeScratch, workFolder } from './scratch.js';
 import { findTrack, listTracks } from './library.js';
 import { renderTrack } from './render.js';
 import type { JobOptions } from './jobs.js';
@@ -25,14 +26,14 @@ export async function checkSetup(job: JobOptions = {}) {
   catch (error) { checks.push({ name: 'project bundle', ok: false, detail: (error as Error).message }); }
   let scratch: string | undefined;
   try {
-    scratch = mkdtempSync(join(defaultOutDir(), '.health-'));
+    scratch = workFolder(join(defaultOutDir(), '.health-'));
     writeFileSync(join(scratch, 'write-check'), 'ok');
     checks.push({ name: 'output folder', ok: true, detail: defaultOutDir() });
     const tracks = listTracks();
     const rendered = await renderTrack({ ...job, track: findTrack('rain')!, seconds: 0.5, outputPath: join(scratch, 'engine.wav') });
     checks.push({ name: 'music engine', ok: tracks.length === 20 && rendered.peak_dbfs > -70, detail: `${tracks.length} tracks; WASM rendered a short audio check.` });
   } catch (error) { checks.push({ name: scratch ? 'music engine' : 'output folder', ok: false, detail: (error as Error).message }); }
-  finally { if (scratch) rmSync(scratch, { recursive: true, force: true }); }
+  finally { if (scratch) removeScratch(scratch); }
   // What this install can do, from its contracts, library and registered tools.
   let compat: Partial<Compatibility> = {};
   try {

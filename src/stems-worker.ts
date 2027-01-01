@@ -1,8 +1,9 @@
-import { closeSync, ftruncateSync, openSync, readFileSync, rmSync, writeSync } from 'node:fs';
+import { closeSync, ftruncateSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
 import { Engine, initSync } from '../vendor/engine/bckgrnd_msc_engine.js';
 import { renderStems, stemFileName, wavHeader, STEM_LANES, type StemRenderInput } from '../vendor/shared/runtime.js';
+import { writeAll } from './paths.js';
 
 // One render into a folder the caller made and publishes only if this succeeds. Each
 // stem's chunks go straight to its file, the header last, so memory stays flat.
@@ -17,11 +18,11 @@ try {
   const { files: stems, ...result } = await renderStems(Engine as never, input, {
     progress: (progress) => parentPort!.postMessage({ progress }),
     restart: () => { files.forEach((f, lane) => { ftruncateSync(f.fd, 0); at[lane] = headerBytes; }); },
-    chunk: (lane, pcm) => { at[lane]! += writeSync(files[lane]!.fd, pcm, 0, pcm.length, at[lane]); },
+    chunk: (lane, pcm) => { writeAll(files[lane]!.fd, pcm, at[lane]); at[lane]! += pcm.length; },
   });
   for (const s of stems) {
     if (at[s.lane] !== s.bytes) throw new Error(`${s.name} came out ${at[s.lane]} bytes, not the ${s.bytes} expected.`);
-    writeSync(files[s.lane]!.fd, s.header, 0, s.header.length, 0);
+    writeAll(files[s.lane]!.fd, s.header, 0);
   }
   files.forEach((f, lane) => { closeSync(f.fd); f.fd = -1; if (!stems.some((s) => s.lane === lane)) rmSync(f.path); });
   parentPort!.postMessage({ result: { ...result, stems: stems.map((s) => ({ id: s.id, name: s.name, file: stemFileName(s.lane), bytes: s.bytes, peak: s.peak })) } });

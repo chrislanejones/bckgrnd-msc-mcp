@@ -31,35 +31,33 @@ takes short uploaded audio.
 
 [Get started](docs/Getting-Started.md) · [Workflow examples](docs/Workflows.md)
 
-## 1.0 release candidate
+## Version 1.0
 
-`1.0.0-rc.3` pairs with the bckgrnd-msc 1.0 candidate. It renders projects saved
-in the app (project versions 1 to 5; anything newer is refused by name) and
-composes, checks, edits and renders **arrangements**: music that changes over time
-instead of a loop, in the same `.json` the app's Arrangement drawer opens. Every
-render runs the app's own engine and renderer, so it matches the app's export
-byte for byte. `bckgrnd_beat_map` gives the exact time of every beat, and
-`bckgrnd_check_setup` says what the install can do.
+`1.0.0` pairs with bckgrnd-msc 1.0.0. It renders projects saved in the app (project
+versions 1 to 5; anything newer is refused by name) and composes, checks, edits and
+renders **arrangements**: music that changes over time instead of a loop, in the same
+`.json` the app's Arrangement drawer opens. Every render runs the app's own engine and
+renderer, so it matches the app's export byte for byte. `bckgrnd_beat_map` gives the exact
+time of every beat, and `bckgrnd_check_setup` says what the install can do.
 
-**It isn't on npm yet**; the commands below still install 0.3.1.
-[Install the candidate](docs/Getting-Started.md#the-10-release-candidate) from
-its packed archive.
+Coming from 0.3.1: all seven tools and their arguments still work. Stock tracks sound a
+little different, because the engine and library are newer.
 
 ## Quick start
 
 Needs Node 22 or newer. Mixing under a voice also needs ffmpeg
 (`brew install ffmpeg`, `sudo apt install ffmpeg` or `winget install Gyan.FFmpeg`).
 
-Use the local server by default, pinned to version 0.3.1:
+Use the local server by default, pinned to version 1.0.0:
 
 ```sh
-claude mcp add bckgrnd-msc -- pnpm dlx bckgrnd-msc-mcp@0.3.1
+claude mcp add bckgrnd-msc -- pnpm dlx bckgrnd-msc-mcp@1.0.0
 pnpm dlx skills add chrislanejones/bckgrnd-msc-mcp --skill background-music
 ```
 
 Local processing keeps narration on your machine rather than uploading it to
 our hosted MCP. You can also [run from a clone](docs/Getting-Started.md#from-a-clone)
-or install the [v0.3.1 release archive](https://github.com/chrislanejones/bckgrnd-msc-mcp/releases/tag/v0.3.1).
+or install the [v1.0.0 release archive](https://github.com/chrislanejones/bckgrnd-msc-mcp/releases/tag/v1.0.0).
 The current skills installer requires Node 22.20+.
 
 For an explicitly chosen hosted alternative (clips up to two minutes), read
@@ -87,12 +85,12 @@ Ask your agent:
 - "Master the finished export to -18 LUFS with a -2 dBTP ceiling."
 - "Give me the beat times for 90 seconds of Slipstream so I can cut the video to it."
 
-Local setup check: `pnpm dlx bckgrnd-msc-mcp@0.3.1 --check`. On the candidate it
+Local setup check: `pnpm dlx bckgrnd-msc-mcp@1.0.0 --check`. It
 also reports versions, the build and which features the tools support.
-Codex setup: `codex mcp add bckgrnd-msc -- pnpm dlx bckgrnd-msc-mcp@0.3.1`.
+Codex setup: `codex mcp add bckgrnd-msc -- pnpm dlx bckgrnd-msc-mcp@1.0.0`.
 
 [Workflow examples](docs/Workflows.md) cover previews, presets, video exports
-and mastering. All ten candidate tools run locally; 0.3.1 has seven. The hosted
+and mastering. All fifteen tools run locally. The hosted
 server has five (list, render, mix, preview, beat map) for short uploaded audio;
 saved projects, presets, video and setup diagnostics stay local.
 
@@ -154,6 +152,12 @@ Project outputs report measured render time, revision, build identity, duration,
 ## Changelog
 
 Latest release below. Full dated history → **[docs/Change-summary.md](docs/Change-summary.md)**.
+
+### v1.0.0
+
+The first 1.0 release. The same engine, contracts, library and runtime as rc.3, byte for
+byte; the version, the docs and the paired app build changed (bckgrnd-msc `9c69dd4`,
+build `b644ba03`).
 
 ### v1.0.0-rc.3: 12-10-2026 (candidate, not published)
 
@@ -220,4 +224,4 @@ MIT
 
 Release evidence: [Night 6 record](docs/Night6-Release.md) and the
 [0.4.0 release candidate record](docs/Release-0.4.0.md) and the
-[1.0 release candidate record](docs/Release-1.0.md).
+[1.0 release record](docs/Release-1.0.md).
