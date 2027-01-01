@@ -1,18 +1,18 @@
 # 1.0 release record
 
-`1.0.0`, prepared 12-31-2026 (bckgrnd-msc Night 32, paired again with Night 34's build). **Not published until Chris says go.**
+`1.0.0`, prepared 01-01-2027 (bckgrnd-msc Night 32, last paired with Night 37's build). **Not published until Chris says go.**
 The steps, in order with the app's, are in the app's
 [1.0 runbook](https://github.com/chrislanejones/bckgrnd-msc/blob/main/docs/releases/1.0-runbook.md).
 
 | | Value |
 |---|---|
-| App commit | `9c69dd409d1106edf93474ab2549b8b4c19345d4` (bckgrnd-msc 1.0.0) |
-| App build id | `b644ba037b66d6ee953dd80a0db70e33b2e9d95a932f1f09c57d45b49947853b`, clean tree |
+| App commit | `9d1e59486b9ded5799c2ab8d35c84528e90ac7d4` (bckgrnd-msc 1.0.0) |
+| App build id | `b9223814716e459f030df0e1bcee6d9736cdbae7a2e04d1ddda61be8d180c29a`, clean tree |
 | Engine | `9fa823f332f46033ae9bc8cb6c424391a936a4ed46ef36b09bcc5104cff6bec6` (unchanged since rc.1) |
-| Vendored files | Only `SOURCE.json` differs from rc.3's |
+| Vendored files | `SOURCE.json` and `recording.d.ts` (types only) differ from rc.3's |
 | Project / snapshot version | 5 / 1 (reads v1 to v5, refuses v6 and newer) |
 
-## Gates (12-31-2026, `resync --expect-commit 9c69dd4`)
+## Gates (01-01-2027, `resync --expect-commit 9d1e594`)
 
 | Gate | Result |
 |---|---|

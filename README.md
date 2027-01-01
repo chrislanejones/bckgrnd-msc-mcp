@@ -155,8 +155,8 @@ Latest release below. Full dated history → **[docs/Change-summary.md](docs/Cha
 ### v1.0.0
 
 The first 1.0 release. The same engine, contracts, library and runtime as rc.3, byte for
-byte; the version, the docs and the paired app build changed (bckgrnd-msc `9c69dd4`,
-build `b644ba03`).
+byte; the version, the docs and the paired app build changed (bckgrnd-msc `9d1e594`,
+build `b9223814`).
 
 ### v1.0.0-rc.3: 12-10-2026 (candidate, not published)
 
