@@ -308,11 +308,13 @@ export declare class ArrangementEditor {
     get conflicts(): Conflict[];
     get canUndo(): boolean;
     get canRedo(): boolean;
-    /** Changed since it was made, opened or last saved. */
+    /** Has something that isn't in a file: changed since it was made, opened or last saved, or loaded as `unsaved`. */
     get dirty(): boolean;
     subscribe(listener: () => void): () => void;
-    /** Start from a document: history cleared, not dirty. */
-    load(doc: Arrangement, notes?: string[]): void;
+    /** Start from a document: history cleared, and not dirty unless it is `unsaved`: made from work that is in no file. */
+    load(doc: Arrangement, notes?: string[], { unsaved }?: {
+        unsaved?: boolean | undefined;
+    }): void;
     close(): void;
     markSaved(): void;
     setSnap(snap: Snap): void;

@@ -280,9 +280,16 @@ export declare class RecordingSession {
     private seen;
     private entries;
     private logged;
+    private savedCount;
+    /** Which take this is: a new number at each Start and Clear. */
+    takeId: number;
     private listeners;
     constructor(cap?: number, logCap?: number);
     get count(): number;
+    /** Events recorded since the take was last put in a file. A new take starts at none. */
+    get unsaved(): boolean;
+    /** The take as it is now is in a file. */
+    markSaved(): void;
     get log(): readonly LogEntry[];
     /** The take, as the contract describes it: a copy, null before the first Start. */
     recording(): PerformanceRecording | null;

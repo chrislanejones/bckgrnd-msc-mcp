@@ -1,18 +1,18 @@
 # 1.0 release record
 
-`1.0.0`, prepared 12-31-2026 (bckgrnd-msc Night 32, paired again with Night 34's build). **Not published until Chris says go.**
+`1.0.0`, prepared 01-01-2027 (bckgrnd-msc Night 32, last paired with Night 37's build). **Not published until Chris says go.**
 The steps, in order with the app's, are in the app's
 [1.0 runbook](https://github.com/chrislanejones/bckgrnd-msc/blob/main/docs/releases/1.0-runbook.md).
 
 | | Value |
 |---|---|
-| App commit | `9c69dd409d1106edf93474ab2549b8b4c19345d4` (bckgrnd-msc 1.0.0) |
-| App build id | `b644ba037b66d6ee953dd80a0db70e33b2e9d95a932f1f09c57d45b49947853b`, clean tree |
+| App commit | `b445d9e4e5b641fcf5fa1d6373f39250518c0243` (bckgrnd-msc 1.0.0) |
+| App build id | `0d8c218892b3a3647f64cc3e8f06544e3a3c37d3b65a405c3111a0d180ae67d1`, clean tree |
 | Engine | `9fa823f332f46033ae9bc8cb6c424391a936a4ed46ef36b09bcc5104cff6bec6` (unchanged since rc.1) |
-| Vendored files | Only `SOURCE.json` differs from rc.3's |
+| Vendored files | `SOURCE.json` and `recording.d.ts` (types only) differ from rc.3's |
 | Project / snapshot version | 5 / 1 (reads v1 to v5, refuses v6 and newer) |
 
-## Gates (12-31-2026, `resync --expect-commit 9c69dd4`)
+## Gates (01-01-2027, `resync --expect-commit b445d9e`)
 
 | Gate | Result |
 |---|---|
@@ -20,8 +20,8 @@ The steps, in order with the app's, are in the app's
 | `verify-parity --baseline .vendor-previous` | 58/58 byte-identical: app 1.0.0, this bundle and the last one's |
 | `test:package` (packed, installed outside the repo) | pass, fifteen tools |
 
-**Night 36 review (12-31-2026):** the server's own code was reviewed and seven bugs fixed on
-`claude/night36-mcp-review`; the table above is for the code before that. [What changed](Night36-Review.md).
+**Night 36 review:** the server's own code was reviewed and seven bugs fixed. They were merged into this
+branch on 01-01-2027, and the table above was run again after that. [What changed](Night36-Review.md).
 
 **Not run on 1.0.0:** listening, an MCP client (Claude Code passed on rc.3, below), Codex,
 T3 Code, the hosted server.
