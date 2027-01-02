@@ -1,5 +1,10 @@
 # Change Summary
 
+## Unreleased: 1.1 development (Night 42, 01-02-2027; documents only)
+
+- A draft of [the 1.1 release record](Release-1.1.md), for when 1.1.0 is built. Nothing in the server changed.
+- The README again says the first 1.0 candidate had fifteen tools.
+
 ## Unreleased: 1.1 development (Night 39, 01-01-2027; not release-ready until reviewed)
 
 - Synced from bckgrnd-msc `fc506ec` (build `fcef927b`, clean tree), where every 1.1 fix is on one branch. Engine, contracts and

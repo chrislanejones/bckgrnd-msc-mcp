@@ -90,7 +90,7 @@ also reports versions, the build and which features the tools support.
 Codex setup: `codex mcp add bckgrnd-msc -- pnpm dlx bckgrnd-msc-mcp@1.0.0`.
 
 [Workflow examples](docs/Workflows.md) cover previews, presets, video exports
-and mastering. All fifteen tools run locally. The hosted
+and mastering. All sixteen tools run locally. The hosted
 server has five (list, render, mix, preview, beat map) for short uploaded audio;
 saved projects, presets, video and setup diagnostics stay local.
 
@@ -181,7 +181,7 @@ desktop package contents. Neither touches anything the MCP vendors.
 Replaces the unpublished 0.4.0 candidates. Everything in 0.4.0-rc.2, plus five
 arrangement tools (create, validate, inspect, edit, render), project v5 (a
 song's harmony) and arrangement scenes that play their own pattern lanes, as
-the app does. Sixteen local tools; the hosted server is unchanged at five.
+the app does. Fifteen local tools; the hosted server is unchanged at five.
 Every v0.3.1 call still works the same. Engine, library and renderer from
 bckgrnd-msc `08329d3`.
 
