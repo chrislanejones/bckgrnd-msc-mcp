@@ -2,6 +2,7 @@ import { closeSync, openSync, readFileSync, writeSync } from 'node:fs';
 import { parentPort, workerData } from 'node:worker_threads';
 import { Engine, initSync } from '../vendor/engine/bckgrnd_msc_engine.js';
 import { renderArrangement, wavHeader, type ArrangementRenderInput, type ArrangementRenderSettings } from '../vendor/shared/runtime.js';
+import { writeAll } from './paths.js';
 
 // One render, one WASM instance, the noise reset by the runtime: the app's export worker,
 // in Node. The chunks go straight to the file (header last), so memory stays constant up
@@ -15,7 +16,7 @@ try {
   const sink = fd;
   // The runtime's engine type is wider than the generated class's d.ts; the app's export worker passes it the same way.
   const result = await renderArrangement(Engine as never, input, settings, {
-    chunk: (pcm) => { writeSync(sink, pcm); },
+    chunk: (pcm) => { writeAll(sink, pcm); },
     progress: (progress) => parentPort!.postMessage({ progress }),
   });
   writeSync(fd, result.header, 0, result.header.length, 0);

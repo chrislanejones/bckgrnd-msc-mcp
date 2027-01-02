@@ -6,7 +6,7 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, createReadStream, existsSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { chmodSync, createReadStream, existsSync, renameSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -16,6 +16,7 @@ import { arrangementInput, prepareRender, readArrangement, resolveSession, sessi
 import { toolJob, type JobOptions } from './jobs.js';
 import { defaultOutDir } from './paths.js';
 import { loadProject } from './projects.js';
+import { makeScratch, removeScratch } from './scratch.js';
 import { loudnessOutput, normalizeOf, normalizeShape } from './settings.js';
 
 type Meta = Omit<StemRenderResult, 'files'> & { stems: Array<{ id: string; name: string; file: string; bytes: number; peak: number }> };
@@ -34,7 +35,7 @@ export async function renderStemFolder(input: StemRenderInput, outputDir: string
   if (problem) throw new Error(problem);
   job.signal?.throwIfAborted();
   const started = performance.now();
-  const temporary = mkdtempSync(join(dirname(folder), '.bckgrnd-'));
+  const temporary = makeScratch(dirname(folder));
   try {
     const meta = await new Promise<Meta>((done, reject) => {
       const worker = new Worker(new URL('../dist/stems-worker.js', import.meta.url), { workerData: { input: structuredClone(input), dir: temporary } });
@@ -67,14 +68,15 @@ export async function renderStemFolder(input: StemRenderInput, outputDir: string
     const taken = folderProblem(folder);
     if (taken) throw new Error(taken);
     // mkdtemp makes a private folder (0700); the finished one is an ordinary folder.
-    chmodSync(temporary, 0o777 & ~process.umask());
+    // Some USB sticks and network folders have no permissions to change; the stems are fine there.
+    try { chmodSync(temporary, 0o777 & ~process.umask()); } catch { /* as the disk has it */ }
     renameSync(temporary, folder);
     return {
       output_dir: folder, stems, silent: meta.silent, frames: meta.frames, sample_rate: meta.sampleRate, seconds: meta.seconds,
       format: meta.format, trim_db: meta.trimDb, loudness: loudnessOutput(meta.loudness), renderer: meta.renderer, notes: meta.notes,
       render_ms: Math.round(performance.now() - started),
     };
-  } finally { rmSync(temporary, { recursive: true, force: true }); }
+  } finally { removeScratch(temporary); }
 }
 
 export function registerStems(server: McpServer): void {

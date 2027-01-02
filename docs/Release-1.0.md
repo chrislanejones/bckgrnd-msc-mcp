@@ -1,4 +1,34 @@
-# 1.0 release candidate record
+# 1.0 release record
+
+`1.0.0`, prepared 01-01-2027 (bckgrnd-msc Night 32, last paired with Night 37's build). **Not published until Chris says go.**
+The steps, in order with the app's, are in the app's
+[1.0 runbook](https://github.com/chrislanejones/bckgrnd-msc/blob/main/docs/releases/1.0-runbook.md).
+
+| | Value |
+|---|---|
+| App commit | `b445d9e4e5b641fcf5fa1d6373f39250518c0243` (bckgrnd-msc 1.0.0) |
+| App build id | `0d8c218892b3a3647f64cc3e8f06544e3a3c37d3b65a405c3111a0d180ae67d1`, clean tree |
+| Engine | `9fa823f332f46033ae9bc8cb6c424391a936a4ed46ef36b09bcc5104cff6bec6` (unchanged since rc.1) |
+| Vendored files | `SOURCE.json` and `recording.d.ts` (types only) differ from rc.3's |
+| Project / snapshot version | 5 / 1 (reads v1 to v5, refuses v6 and newer) |
+
+## Gates (01-01-2027, `resync --expect-commit b445d9e`)
+
+| Gate | Result |
+|---|---|
+| typecheck, lint, `pnpm test` | pass |
+| `verify-parity --baseline .vendor-previous` | 58/58 byte-identical: app 1.0.0, this bundle and the last one's |
+| `test:package` (packed, installed outside the repo) | pass, fifteen tools |
+
+**Night 36 review:** the server's own code was reviewed and seven bugs fixed. They were merged into this
+branch on 01-01-2027, and the table above was run again after that. [What changed](Night36-Review.md).
+
+**Not run on 1.0.0:** listening, an MCP client (Claude Code passed on rc.3, below), Codex,
+T3 Code, the hosted server.
+
+---
+
+# The candidate: 1.0.0-rc.3
 
 `1.0.0-rc.3`, 12-10-2026 (bckgrnd-msc Night 20, after review). A candidate for approval,
 **not published** to npm, not deployed, not tagged. It pairs with the bckgrnd-msc
@@ -68,20 +98,6 @@ I checked it separately from the client's report. Both WAVs are 16-bit stereo PC
 | Stock-track audio | byte-different from 0.3.1 (newer engine and library), identical to the app |
 | Project files | v1–v5 read, v6+ refused, files never rewritten |
 | Hosted server | five tools, unchanged by this candidate |
-
-## Before publishing (needs Chris)
-
-| Step | Command or action |
-|---|---|
-| Listening pass on a few renders, an arrangement and a narration mix | human |
-| Hands-on gates in the app's `docs/releases/1.0-hands-on.md` (installed `.deb` on a real desktop, speakers) |  human |
-| Merge the bckgrnd-msc candidate PR; if the merge commit differs, resync with `--expect-commit <merge sha>` | `pnpm run resync ../bckgrnd-msc --expect-commit <sha>` |
-| Choose the version: `1.0.0` or another rc | `pnpm version 1.0.0 --no-git-tag-version`; update `docs/Tools.md`'s `server_version` row and the skill's `metadata.version` |
-| Swap the install pins | `@0.3.1` → the new version in README, Getting-Started, Workflows and the skill |
-| Merge this branch to `main` | GitHub |
-| Publish | `1.0.0`: `pnpm publish --access public`. Another rc: `pnpm publish --access public --tag next` (npm refuses a prerelease without a dist-tag, and `latest` must stay on a stable release). Both run every gate in `prepublishOnly` |
-| Tag and release | `v1.0.0` (or the rc) on the release commit; a GitHub release with the archive |
-| Deploy hosted, then check it | Vercel production, then `pnpm run test:hosted` |
 
 ## Rolling back
 

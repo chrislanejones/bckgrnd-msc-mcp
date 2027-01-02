@@ -6,10 +6,39 @@
  * so relative paths are refused rather than guessed at.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync, renameSync, linkSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, linkSync, mkdirSync, renameSync, statSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, extname, isAbsolute, join } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import type { JobOptions } from './jobs.js';
+import { makeScratch, removeScratch } from './scratch.js';
+
+/** `writeSync` may write only part when a disk fills up; the next write then says so. */
+export function writeAll(fd: number, data: Uint8Array, position?: number): void {
+  for (let done = 0; done < data.length;) done += writeSync(fd, data, done, data.length - done, position === undefined ? null : position + done);
+}
+
+/** The same file, also through a link or in another letter case where the disk ignores case. */
+export function sameFile(a: string, b: string): boolean {
+  if (resolve(a) === resolve(b)) return true;
+  if (!existsSync(a) || !existsSync(b)) return false;
+  const [x, y] = [statSync(a, { bigint: true }), statSync(b, { bigint: true })];
+  return x.ino !== 0n && x.dev === y.dev && x.ino === y.ino;
+}
+
+/** Put a finished file in place, never over one that is there. */
+function publishNew(temporary: string, path: string): void {
+  try {
+    try { linkSync(temporary, path); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw error;
+      // USB sticks (FAT, exFAT) and some network folders have no hard links.
+      copyFileSync(temporary, path, constants.COPYFILE_EXCL);
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error(`${path} already exists. Pass overwrite: true to replace it, or pick another output_path.`, { cause: error });
+    throw error;
+  }
+}
 
 /** Build beside the destination, then publish atomically without a check/write race. */
 export async function atomicOutput<T>(path: string, overwrite: boolean, work: (temporary: string) => Promise<T>, job: JobOptions = {}): Promise<T> {
@@ -17,15 +46,15 @@ export async function atomicOutput<T>(path: string, overwrite: boolean, work: (t
   // A backstop for callers that skip outputProblem: say it plainly, not ENOENT … mkdtemp.
   const folder = missingFolder(path);
   if (folder) throw new Error(folder);
-  const dir = mkdtempSync(join(dirname(path), '.bckgrnd-'));
+  const dir = makeScratch(dirname(path));
   try {
     const temporary = join(dir, basename(path));
     const result = await work(temporary);
     job.signal?.throwIfAborted();
     if (overwrite) renameSync(temporary, path);
-    else linkSync(temporary, path);
+    else publishNew(temporary, path);
     return result;
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally { removeScratch(dir); }
 }
 
 /** The message for an output path whose folder doesn't exist, or null. Never creates it. */
